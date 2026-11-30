@@ -1,5 +1,6 @@
 using ModelContextProtocol.Server;
 using StudioCore.Application;
+using StudioCore.Editors.Common;
 using StudioCore.Editors.LuaEditor;
 using System;
 using System.Collections.Generic;
@@ -29,6 +30,7 @@ public static class McpLuaTools
     public static Task<string> ListLuaFiles(
         [Description("Optional: only binders whose name contains this text.")] string filter = null,
         [Description("Optional: only this kind (Battle, Logic, Common, Map, Other).")] string kind = null,
+        [Description("Only binders modified or added from vanilla. Default false.")] bool modifiedOnly = false,
         [Description("Binders to skip (for paging). Default 0.")] int offset = 0,
         [Description("Binders to return, at most 1000. Default 300.")] int limit = 300,
         CancellationToken cancellationToken = default)
@@ -40,6 +42,7 @@ public static class McpLuaTools
             var matched = editor.Bank.Containers
                 .Where(c => string.IsNullOrWhiteSpace(filter) || c.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Where(c => string.IsNullOrWhiteSpace(kind) || string.Equals(c.Kind.ToString(), kind.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Where(c => !modifiedOnly || c.VanillaStatus is VanillaStatus.Modified or VanillaStatus.Added || c.IsDirty)
                 .ToList();
 
             var page = matched.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 1000))
@@ -48,6 +51,7 @@ public static class McpLuaTools
                     name = c.Name,
                     kind = c.Kind.ToString(),
                     path = c.Path,
+                    vanillaStatus = c.VanillaStatus.ToString(),
                     inProject = c.InProject ? true : (bool?)null,
                     scripts = c.IsLoaded ? c.Scripts.Count : (int?)null,
                     modified = c.IsDirty ? true : (bool?)null
@@ -60,7 +64,7 @@ public static class McpLuaTools
 
     [McpServerTool(Name = "list_lua_scripts", Title = "List the scripts in a Lua binder", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Lists the Lua scripts in a binder: entry name (e.g. 430000_battle.lua), kind, goal ID and character, " +
-                 "and unsaved changes. Loads the binder if needed.")]
+                 "vanilla status, and unsaved changes. Loads the binder if needed.")]
     public static Task<string> ListLuaScripts(
         [Description("Binder name from list_lua_files, e.g. 430000_battle.")] string file,
         CancellationToken cancellationToken = default)
@@ -74,14 +78,78 @@ public static class McpLuaTools
             {
                 file = container.Name,
                 kind = container.Kind.ToString(),
+                vanillaStatus = container.VanillaStatus.ToString(),
                 scripts = container.Scripts.Select(s => new
                 {
                     entry = s.EntryName,
                     kind = s.Kind.ToString(),
                     goalId = s.GoalId,
                     character = s.CharacterId,
+                    vanillaStatus = container.ScriptStatus(s).ToString(),
                     modified = s.IsDirty ? true : (bool?)null
                 })
+            });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "diff_lua_script", Title = "Diff a Lua script against vanilla", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Returns the line-level diff of a Lua script compared to the vanilla game's copy (Modified, Added, and DeletedBefore line markers).")]
+    public static Task<string> DiffLuaScript(
+        [Description("Binder name from list_lua_files.")] string file,
+        [Description("Script entry name from list_lua_scripts.")] string entry,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var editor = RequireLuaEditor(RequireProject());
+            var container = RequireContainer(editor, file);
+            var script = container.Scripts.FirstOrDefault(s => string.Equals(s.EntryName, entry, StringComparison.OrdinalIgnoreCase))
+                ?? throw Error($"Script '{entry}' not found in '{container.Name}'.");
+
+            if (!container.TryGetVanillaBytes(script, out var status, out var vanillaBytes))
+                return ToJson(new { file = container.Name, entry = script.EntryName, vanillaStatus = "Loading", message = "Vanilla binder is loading in the background; retry in a moment." });
+
+            if (status == VanillaStatus.Unchanged && !script.IsDirty)
+                return ToJson(new { file = container.Name, entry = script.EntryName, vanillaStatus = status.ToString(), changedLines = 0, changes = Array.Empty<object>() });
+
+            var currentText = script.Text ?? "";
+            var currentLines = currentText.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+
+            LuaLineDiffResult diff;
+            if (status == VanillaStatus.Added || vanillaBytes == null)
+            {
+                diff = LuaLineDiffResult.AllAdded(currentLines.Length);
+            }
+            else
+            {
+                var vanillaText = LuaDecompile.ToText(vanillaBytes, CFG.Current.LuaEditor.LuaEditor_Readable_Names);
+                diff = LuaLineDiffResult.Compute(vanillaText, currentText);
+            }
+
+            var changes = new List<object>();
+            for (int i = 0; i < currentLines.Length; i++)
+            {
+                var kind = i < diff.LineChanges.Length ? diff.LineChanges[i] : LuaLineChangeKind.Unchanged;
+                var delBefore = i < diff.DeletedBefore.Length && diff.DeletedBefore[i];
+                if (kind != LuaLineChangeKind.Unchanged || delBefore)
+                {
+                    changes.Add(new
+                    {
+                        line = i + 1,
+                        kind = kind.ToString(),
+                        deletedBefore = delBefore ? true : (bool?)null,
+                        text = currentLines[i]
+                    });
+                }
+            }
+
+            return ToJson(new
+            {
+                file = container.Name,
+                entry = script.EntryName,
+                vanillaStatus = status.ToString(),
+                changedLines = changes.Count,
+                changes
             });
         }, cancellationToken);
     }

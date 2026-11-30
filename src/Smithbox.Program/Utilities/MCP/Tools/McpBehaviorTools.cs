@@ -54,6 +54,7 @@ public static class McpBehaviorTools
                 {
                     name = e.Filename,
                     path = e.Path,
+                    vanillaStatus = project.VFS.FileStatus(e.Path).ToString(),
                     modified = havok.HavokBank.IsBinderDirty(bank, e) ? true : (bool?)null
                 })
                 .ToList();

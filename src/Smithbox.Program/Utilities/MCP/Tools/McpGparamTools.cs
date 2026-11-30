@@ -38,7 +38,8 @@ public static class McpGparamTools
     {
         return McpMainThread.Run(() =>
         {
-            var (_, bank, _) = RequireGparamEditor(RequireProject());
+            var project = RequireProject();
+            var (_, bank, _) = RequireGparamEditor(project);
 
             var matched = bank.Entries
                 .Where(e => string.IsNullOrWhiteSpace(filter) || e.Key.Filename.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -51,6 +52,7 @@ public static class McpGparamTools
                     name = e.Key.Filename,
                     extension = e.Key.Extension,
                     path = e.Key.Path,
+                    vanillaStatus = project.VFS.FileStatus(e.Key.Path).ToString(),
                     loaded = e.Value.IsLoaded() ? true : (bool?)null,
                     modified = e.Value.IsLoaded() && e.Value.IsDirty ? true : (bool?)null
                 })

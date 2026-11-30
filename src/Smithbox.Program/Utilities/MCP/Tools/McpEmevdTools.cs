@@ -29,6 +29,7 @@ public static class McpEmevdTools
                  "m10_00_00_00), whether the project has its own copy, the event count once read, and unsaved changes.")]
     public static Task<string> ListEmevdFiles(
         [Description("Optional: only files whose name contains this text.")] string filter = null,
+        [Description("Only files modified or added from vanilla. Default false.")] bool modifiedOnly = false,
         CancellationToken cancellationToken = default)
     {
         return McpMainThread.Run(() =>
@@ -37,10 +38,12 @@ public static class McpEmevdTools
 
             var files = data.PrimaryBank.Files
                 .Where(f => string.IsNullOrWhiteSpace(filter) || f.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Where(f => !modifiedOnly || f.VanillaStatus is VanillaStatus.Modified or VanillaStatus.Added || f.IsDirty)
                 .Select(f => new
                 {
                     name = f.Name,
                     path = f.Path,
+                    vanillaStatus = f.VanillaStatus.ToString(),
                     inProject = f.InProject ? true : (bool?)null,
                     events = f.IsLoaded ? f.Emevd.Events.Count : (int?)null,
                     modified = f.IsDirty ? true : (bool?)null
@@ -52,12 +55,13 @@ public static class McpEmevdTools
     }
 
     [McpServerTool(Name = "list_emevd_events", Title = "List the events of a script", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists the events in an event script file: ID, name, instruction count, parameter count and rest " +
+    [Description("Lists the events in an event script file: ID, name, vanilla status, instruction count, parameter count and rest " +
                  "behaviour. Reads the file if needed.")]
     public static Task<string> ListEmevdEvents(
         [Description("File name from list_emevd_files, e.g. m10_00_00_00 or common_func.")] string file,
         [Description("Optional: only events whose ID or name contains this text.")] string filter = null,
         [Description("Optional: only events using this instruction (its name, or bank[id] such as 2003[66]).")] string instruction = null,
+        [Description("Only events modified or added from vanilla. Default false.")] bool modifiedOnly = false,
         CancellationToken cancellationToken = default)
     {
         return McpMainThread.Run(() =>
@@ -71,17 +75,75 @@ public static class McpEmevdTools
                     || e.ID.ToString(CultureInfo.InvariantCulture).Contains(filter.Trim())
                     || (e.Name ?? "").Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Where(e => instruction == null || e.Instructions.Any(i => i.Bank == bank && i.ID == id))
-                .Select(e => new
+                .Select(e => new { ev = e, status = wrapper.EventStatus(e) })
+                .Where(x => !modifiedOnly || x.status is VanillaStatus.Modified or VanillaStatus.Added)
+                .Select(x => new
                 {
-                    id = e.ID,
-                    name = NullIfEmpty(e.Name),
-                    instructions = e.Instructions.Count,
-                    parameters = e.Parameters.Count > 0 ? e.Parameters.Count : (int?)null,
-                    rest = e.RestBehavior == EMEVD.Event.RestBehaviorType.Default ? null : e.RestBehavior.ToString()
+                    id = x.ev.ID,
+                    name = NullIfEmpty(x.ev.Name),
+                    vanillaStatus = x.status.ToString(),
+                    instructions = x.ev.Instructions.Count,
+                    parameters = x.ev.Parameters.Count > 0 ? x.ev.Parameters.Count : (int?)null,
+                    rest = x.ev.RestBehavior == EMEVD.Event.RestBehaviorType.Default ? null : x.ev.RestBehavior.ToString()
                 })
                 .ToList();
 
-            return ToJson(new { file = wrapper.Name, count = events.Count, events });
+            return ToJson(new { file = wrapper.Name, vanillaStatus = wrapper.VanillaStatus.ToString(), count = events.Count, events });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "diff_emevd_event", Title = "Diff an EMEVD event against vanilla", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Returns the line-level JavaScript diff of an EMEVD event compared to the vanilla game's copy.")]
+    public static Task<string> DiffEmevdEvent(
+        [Description("File name from list_emevd_files.")] string file,
+        [Description("Event ID from list_emevd_events.")] long eventId,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var (_, data, _) = RequireEmevdEditor(RequireProject());
+            var wrapper = RequireFile(data.PrimaryBank, file);
+            var ev = wrapper.Emevd.Events.FirstOrDefault(e => e.ID == eventId)
+                ?? throw Error($"Event {eventId} not found in '{wrapper.Name}'.");
+
+            if (!wrapper.TryGetVanillaEvent(ev, out var status, out var vanilla))
+                return ToJson(new { file = wrapper.Name, eventId, vanillaStatus = "Loading", message = "Vanilla EMEVD is loading in the background; retry in a moment." });
+
+            if (status == VanillaStatus.Unchanged)
+                return ToJson(new { file = wrapper.Name, eventId, vanillaStatus = status.ToString(), changedLines = 0, changes = Array.Empty<object>() });
+
+            var currentText = EmevdScriptFormatter.Format(data.Catalog, ev);
+            var currentLines = currentText.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+
+            SequenceDiffResult diff;
+            if (status == VanillaStatus.Added || vanilla == null)
+            {
+                diff = SequenceDiffResult.AllAdded(currentLines.Length);
+            }
+            else
+            {
+                var vanillaLines = EmevdScriptFormatter.Format(data.Catalog, vanilla).Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+                diff = SequenceDiffResult.Compute(vanillaLines, currentLines, static (a, b) => a == b);
+            }
+
+            var changes = new List<object>();
+            for (int i = 0; i < currentLines.Length; i++)
+            {
+                var kind = i < diff.ItemChanges.Length ? diff.ItemChanges[i] : DiffChangeKind.Unchanged;
+                var delBefore = i < diff.DeletedBefore.Length && diff.DeletedBefore[i];
+                if (kind != DiffChangeKind.Unchanged || delBefore)
+                {
+                    changes.Add(new
+                    {
+                        line = i + 1,
+                        kind = kind.ToString(),
+                        deletedBefore = delBefore ? true : (bool?)null,
+                        text = currentLines[i]
+                    });
+                }
+            }
+
+            return ToJson(new { file = wrapper.Name, eventId, vanillaStatus = status.ToString(), changedLines = changes.Count, changes });
         }, cancellationToken);
     }
 

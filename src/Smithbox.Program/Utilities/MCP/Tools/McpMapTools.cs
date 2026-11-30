@@ -69,6 +69,7 @@ public static class McpMapTools
                 {
                     id,
                     name,
+                    vanillaStatus = project.VFS.FileStatus(entry.Path).ToString(),
                     loaded,
                     loading = view.Universe.IsMapLoading(id) || view.Universe.IsMapQueued(id) ? true : (bool?)null,
                     modified = loaded && container.HasUnsavedChanges ? true : (bool?)null

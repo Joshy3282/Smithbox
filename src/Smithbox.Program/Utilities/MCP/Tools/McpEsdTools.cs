@@ -1,6 +1,7 @@
 using ModelContextProtocol.Server;
 using SoulsFormats;
 using StudioCore.Application;
+using StudioCore.Editors.Common;
 using StudioCore.Editors.EsdEditor;
 using System;
 using System.Collections.Generic;
@@ -29,6 +30,7 @@ public static class McpEsdTools
     public static Task<string> ListEsdFiles(
         [Description("Optional: only files whose name contains this text.")] string filter = null,
         [Description("Optional: only this kind (Talk, Menu, Chr, AI, Event, Other).")] string kind = null,
+        [Description("Only files modified or added from vanilla. Default false.")] bool modifiedOnly = false,
         CancellationToken cancellationToken = default)
     {
         return McpMainThread.Run(() =>
@@ -38,10 +40,12 @@ public static class McpEsdTools
             var files = data.PrimaryBank.Containers
                 .Where(c => string.IsNullOrWhiteSpace(filter) || c.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Where(c => string.IsNullOrWhiteSpace(kind) || string.Equals(c.Kind.ToString(), kind.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Where(c => !modifiedOnly || c.VanillaStatus is VanillaStatus.Modified or VanillaStatus.Added || c.IsDirty)
                 .Select(c => new
                 {
                     name = c.Name,
                     kind = c.Kind.ToString(),
+                    vanillaStatus = c.VanillaStatus.ToString(),
                     binder = c.IsBinder ? true : (bool?)null,
                     inProject = c.InProject ? true : (bool?)null,
                     esds = c.IsLoaded ? c.Files.Count : (int?)null,
@@ -54,7 +58,7 @@ public static class McpEsdTools
     }
 
     [McpServerTool(Name = "get_esd", Title = "Read a state machine", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Without machine: the file's ESDs and each one's machines (ID, label, name, state count). With machine: " +
+    [Description("Without machine: the file's ESDs and each one's machines (ID, label, name, vanillaStatus, state count). With machine: " +
                  "every state with its entry/exit/while commands and its conditions (test expression, target state, " +
                  "pass commands, sub-conditions). Each condition has a path ('0', '0.1' for a sub-condition) used by " +
                  "set_esd_condition. Expressions are in the editor's text form, e.g. GetEventFlag(1234) == 1.")]
@@ -77,12 +81,15 @@ public static class McpEsdTools
                 return ToJson(new
                 {
                     file = container.Name,
-                    esds = container.Files.Select(f => f.Name).ToList(),
+                    vanillaStatus = container.VanillaStatus.ToString(),
+                    esds = container.Files.Select(f => new { name = f.Name, vanillaStatus = container.FileStatus(f).ToString() }).ToList(),
                     esd = wrapper.Name,
+                    esdVanillaStatus = container.FileStatus(wrapper).ToString(),
                     machines = wrapper.Esd.StateGroups.OrderBy(m => m.Key).Select(m => new
                     {
                         id = EsdLayout.MachineLabel(m.Key),
                         name = NullIfEmpty(EsdFormat.MachineName(wrapper, m.Key)),
+                        vanillaStatus = container.MachineStatus(wrapper, m.Key).ToString(),
                         states = m.Value.Count
                     })
                 });
@@ -107,7 +114,67 @@ public static class McpEsdTools
             if (state != null && stateList.Count == 0)
                 throw Error($"Machine {EsdLayout.MachineLabel(machineId)} has no state {state}.");
 
-            return ToJson(new { file = container.Name, esd = wrapper.Name, machine = EsdLayout.MachineLabel(machineId), states = stateList });
+            return ToJson(new { file = container.Name, esd = wrapper.Name, machine = EsdLayout.MachineLabel(machineId), vanillaStatus = container.MachineStatus(wrapper, machineId).ToString(), states = stateList });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "diff_esd_machine", Title = "Diff an ESD machine against vanilla", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Returns the line-level Python diff of an ESD machine compared to the vanilla game's copy.")]
+    public static Task<string> DiffEsdMachine(
+        [Description("File name from list_esd_files.")] string file,
+        [Description("Machine ID (e.g. x0, x1, 0, 1).")] string machine,
+        [Description("Optional: the ESD in a binder (its name); default the first.")] string esd = null,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var (_, data, _) = RequireEsdEditor(RequireProject());
+            var container = RequireContainer(data.PrimaryBank, file);
+            var wrapper = RequireEsd(container, esd);
+            var (machineId, states) = RequireMachine(wrapper, machine);
+            var cat = data.Catalog?.For(wrapper.Kind);
+
+            if (!container.TryGetVanillaEsd(wrapper, out var status, out var vanillaEsd))
+                return ToJson(new { file = container.Name, esd = wrapper.Name, machine = EsdLayout.MachineLabel(machineId), vanillaStatus = "Loading", message = "Vanilla ESD is loading in the background; retry in a moment." });
+
+            if (status == VanillaStatus.Unchanged)
+                return ToJson(new { file = container.Name, esd = wrapper.Name, machine = EsdLayout.MachineLabel(machineId), vanillaStatus = status.ToString(), changedLines = 0, changes = Array.Empty<object>() });
+
+            var currentText = EsdScriptFormatter.Format(cat, wrapper, machineId, states);
+            var currentLines = currentText.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+
+            SequenceDiffResult diff;
+            VanillaStatus machineStatus;
+            if (status == VanillaStatus.Added || vanillaEsd == null || !vanillaEsd.StateGroups.TryGetValue(machineId, out var vanillaMachine))
+            {
+                machineStatus = VanillaStatus.Added;
+                diff = SequenceDiffResult.AllAdded(currentLines.Length);
+            }
+            else
+            {
+                machineStatus = container.MachineStatus(wrapper, machineId);
+                var vanillaLines = EsdScriptFormatter.Format(cat, wrapper, machineId, vanillaMachine).Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+                diff = SequenceDiffResult.Compute(vanillaLines, currentLines, static (a, b) => a == b);
+            }
+
+            var changes = new List<object>();
+            for (int i = 0; i < currentLines.Length; i++)
+            {
+                var kind = i < diff.ItemChanges.Length ? diff.ItemChanges[i] : DiffChangeKind.Unchanged;
+                var delBefore = i < diff.DeletedBefore.Length && diff.DeletedBefore[i];
+                if (kind != DiffChangeKind.Unchanged || delBefore)
+                {
+                    changes.Add(new
+                    {
+                        line = i + 1,
+                        kind = kind.ToString(),
+                        deletedBefore = delBefore ? true : (bool?)null,
+                        text = currentLines[i]
+                    });
+                }
+            }
+
+            return ToJson(new { file = container.Name, esd = wrapper.Name, machine = EsdLayout.MachineLabel(machineId), vanillaStatus = machineStatus.ToString(), changedLines = changes.Count, changes });
         }, cancellationToken);
     }
     #endregion

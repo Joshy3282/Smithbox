@@ -166,7 +166,7 @@ public class ProjectEditorHandler : IDisposable
     private static readonly TimeSpan IdleUnloadTimeout = TimeSpan.FromMinutes(5);
     private readonly object _editorLifecycleLock = new();
     private readonly Dictionary<string, DateTime> _editorLastUsed = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _loadingEditors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task> _loadingEditorTasks = new(StringComparer.Ordinal);
     private ProjectInitType _initType;
     private DateTime _nextIdleCheck = DateTime.UtcNow.AddSeconds(15);
 
@@ -591,42 +591,115 @@ public class ProjectEditorHandler : IDisposable
 
     public void EnsureEditorLoaded(string id)
     {
+        _ = EnsureEditorLoadedAsync(id);
+    }
+
+    public Task<bool> EnsureEditorLoadedAsync(string id)
+    {
         if (string.IsNullOrEmpty(id) || Project.IsAuxiliary)
-            return;
+            return Task.FromResult(false);
 
         var entry = EditorRegistry.FindById(id);
         if (entry == null || !entry.IsAvailable(Project))
-            return;
+            return Task.FromResult(false);
 
         if (entry.Screen(this) != null)
         {
             MarkEditorUsed(id);
-            return;
+            return Task.FromResult(true);
+        }
+
+        Task loadTask;
+        lock (_editorLifecycleLock)
+        {
+            if (entry.Screen(this) != null)
+            {
+                _editorLastUsed[id] = DateTime.UtcNow;
+                return Task.FromResult(true);
+            }
+
+            if (!_loadingEditorTasks.TryGetValue(id, out loadTask))
+            {
+                loadTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await LoadEditorAsync(id);
+                        MarkEditorUsed(id);
+                    }
+                    catch (Exception e)
+                    {
+                        Smithbox.LogError(this, $"Failed to load editor '{id}' on demand", Logger.LogPriority.High, e);
+                    }
+                    finally
+                    {
+                        lock (_editorLifecycleLock)
+                            _loadingEditorTasks.Remove(id);
+                    }
+                });
+                _loadingEditorTasks[id] = loadTask;
+            }
+        }
+
+        return AwaitLoadAsync(entry, loadTask);
+    }
+
+    private async Task<bool> AwaitLoadAsync(EditorEntry entry, Task loadTask)
+    {
+        await loadTask;
+        return entry.Screen(this) != null;
+    }
+
+    public bool TryUnloadEditor(string id, out string reason)
+    {
+        reason = null;
+        var entry = EditorRegistry.FindById(id);
+        if (entry == null)
+        {
+            reason = $"Unknown editor '{id}'.";
+            return false;
+        }
+
+        var screen = entry.Screen(this);
+        if (screen == null)
+        {
+            reason = "Editor is not loaded.";
+            return false;
         }
 
         lock (_editorLifecycleLock)
         {
-            if (entry.Screen(this) != null || !_loadingEditors.Add(id))
-                return;
+            if (_loadingEditorTasks.ContainsKey(id))
+            {
+                reason = "Editor is currently loading.";
+                return false;
+            }
         }
 
-        Task.Run(async () =>
+        if (screen.GetUnsavedFiles().Count > 0 || screen.IsSavingUnsaved)
         {
-            try
-            {
-                await LoadEditorAsync(id);
-                MarkEditorUsed(id);
-            }
-            catch (Exception e)
-            {
-                Smithbox.LogError(this, $"Failed to load editor '{id}' on demand", Logger.LogPriority.High, e);
-            }
-            finally
-            {
-                lock (_editorLifecycleLock)
-                    _loadingEditors.Remove(id);
-            }
-        });
+            reason = "Editor has unsaved changes.";
+            return false;
+        }
+
+        if (id == "param" && (ProjectileEditor != null || FaceGenEditor != null))
+        {
+            reason = "Param Editor is required while Projectile or FaceGen Editor is loaded.";
+            return false;
+        }
+
+        if (!UnloadEditor(id))
+        {
+            reason = "Editor could not be unloaded.";
+            return false;
+        }
+
+        if (FocusedEditor == screen)
+            FocusedEditor = null;
+
+        ReleaseUnusedSharedData();
+        GC.Collect(2, GCCollectionMode.Optimized, false);
+        return true;
     }
 
     private Task<bool> EnsureDataAsync(ref Task<bool> taskField, Func<Task<bool>> factory)
@@ -821,7 +894,7 @@ public class ProjectEditorHandler : IDisposable
 
             lock (_editorLifecycleLock)
             {
-                if (_loadingEditors.Contains(entry.Id))
+                if (_loadingEditorTasks.ContainsKey(entry.Id))
                     continue;
             }
 

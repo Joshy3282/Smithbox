@@ -1,9 +1,11 @@
 using ModelContextProtocol.Server;
 using StudioCore.Application;
+using StudioCore.Editors.Common;
 using StudioCore.Editors.TimeActEditor;
 using System;
 using System.ComponentModel;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -75,6 +77,116 @@ public static class McpProjectTools
                 allowSaving = CFG.Current.Program.Mcp_Allow_Saving
             });
         }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "list_modified_files", Title = "List project files modified or added from vanilla", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Lists all files in the mod project folder that are Modified or Added compared to the vanilla game data.")]
+    public static Task<string> ListModifiedFiles(
+        [Description("Optional: only files whose virtual path contains this text (e.g. '/script/', '/map/', '.emevd').")] string filter = null,
+        [Description("Optional: 'all' (Modified + Added), 'modified', or 'added'. Default 'all'.")] string status = "all",
+        [Description("Maximum files to return (at most 2000). Default 500.")] int limit = 500,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var project = RequireProject();
+            var root = project.Descriptor.ProjectPath;
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                throw Error("Project folder does not exist.");
+
+            var wanted = status?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "all" => (VanillaStatus?)null,
+                "modified" => VanillaStatus.Modified,
+                "added" => VanillaStatus.Added,
+                _ => throw Error("status must be 'all', 'modified' or 'added'.")
+            };
+
+            var results = new List<object>();
+            var max = Math.Clamp(limit, 1, 2000);
+            var total = 0;
+
+            foreach (var fullPath in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                var rel = Path.GetRelativePath(root, fullPath).Replace('\\', '/');
+                if (rel.StartsWith(".smithbox/", StringComparison.OrdinalIgnoreCase) || rel.Equals("project.json", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var vpath = "/" + rel;
+                if (!string.IsNullOrWhiteSpace(filter) && !vpath.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var fileStatus = project.VFS.FileStatus(vpath);
+                if (fileStatus is not (VanillaStatus.Modified or VanillaStatus.Added))
+                    continue;
+
+                if (wanted != null && fileStatus != wanted.Value)
+                    continue;
+
+                total++;
+                if (results.Count < max)
+                    results.Add(new { path = vpath, vanillaStatus = fileStatus.ToString() });
+            }
+
+            return ToJson(new { total, returned = results.Count, files = results });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "load_editor", Title = "Load an editor", ReadOnly = false, Idempotent = true, OpenWorld = false)]
+    [Description("Loads an editor's data and screen on demand (for example: 'emevd', 'esd', 'lua', 'params', 'text', " +
+                 "'map', 'model', 'gparams', 'materials', 'timeacts', 'behaviors', 'hkx', 'fx', 'cutscene', " +
+                 "'animation', 'projectile', 'facegen', 'texture', 'sound', 'file'). Call this before using an " +
+                 "editor's tools if get_status shows it as false.")]
+    public static Task<string> LoadEditor(
+        [Description("Editor ID or name (e.g. 'emevd', 'esd', 'lua', 'params', 'text', 'map', 'materials').")] string editor,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.RunAsync(async () =>
+        {
+            var project = RequireProject();
+            var id = NormalizeEditorId(editor);
+            var entry = EditorRegistry.FindById(id) ?? throw Error($"Unknown editor '{editor}'.");
+            if (!entry.IsAvailable(project))
+                throw Error($"Editor '{id}' is not enabled or supported for this project.");
+
+            var loaded = await project.Handler.EnsureEditorLoadedAsync(id);
+            return ToJson(new { editor = id, loaded });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "unload_editor", Title = "Unload an editor to free RAM", Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Unloads an editor's data and GPU/view resources to free memory when you are done using it. Refuses if " +
+                 "the editor has unsaved changes or is required by another loaded editor.")]
+    public static Task<string> UnloadEditor(
+        [Description("Editor ID or name (e.g. 'emevd', 'esd', 'lua', 'params', 'text', 'map', 'materials').")] string editor,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var project = RequireProject();
+            var id = NormalizeEditorId(editor);
+            var unloaded = project.Handler.TryUnloadEditor(id, out var reason);
+            return ToJson(new { editor = id, unloaded, reason });
+        }, cancellationToken);
+    }
+
+    private static string NormalizeEditorId(string editor)
+    {
+        var key = (editor ?? "").Trim().ToLowerInvariant();
+        return key switch
+        {
+            "params" or "param" => "param",
+            "maps" or "map" => "map",
+            "models" or "model" => "model",
+            "gparams" or "gparam" => "gparam",
+            "materials" or "material" => "material",
+            "textures" or "texture" => "texture",
+            "timeacts" or "timeact" or "tae" => "tae",
+            "behaviors" or "behavior" or "behaviours" or "behaviour" => "behavior",
+            "havok" or "hkx" => "hkx",
+            "files" or "file" => "file",
+            _ => key
+        };
     }
 
     [McpServerTool(Name = "undo", Title = "Undo the last edit", Destructive = true, OpenWorld = false)]

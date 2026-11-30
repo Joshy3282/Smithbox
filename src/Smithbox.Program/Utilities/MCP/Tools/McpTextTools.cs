@@ -45,6 +45,7 @@ public static class McpTextTools
                 {
                     path = e.Key.Path,
                     language = Language(e.Value),
+                    vanillaStatus = project.VFS.FileStatus(e.Key.Path).ToString(),
                     fmgs = e.Value.FmgWrappers?.Count ?? 0,
                     modified = e.Value.IsDirty()
                 })

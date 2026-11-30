@@ -39,7 +39,8 @@ public static class McpTimeActTools
     {
         return McpMainThread.Run(() =>
         {
-            var (_, bank, _) = RequireTimeActEditor(RequireProject());
+            var project = RequireProject();
+            var (_, bank, _) = RequireTimeActEditor(project);
 
             TimeActSourceListType? wanted = list?.Trim().ToLowerInvariant() switch
             {
@@ -61,6 +62,7 @@ public static class McpTimeActTools
                     name = s.Name,
                     list = s.ListType.ToString(),
                     path = s.SourcePath,
+                    vanillaStatus = project.VFS.FileStatus(s.SourcePath).ToString(),
                     modified = s.HasUnsavedTimeActs ? true : (bool?)null
                 })
                 .ToList();
@@ -88,7 +90,8 @@ public static class McpTimeActTools
     {
         return McpMainThread.Run(() =>
         {
-            var (_, bank, _) = RequireTimeActEditor(RequireProject());
+            var project = RequireProject();
+            var (_, bank, _) = RequireTimeActEditor(project);
             var src = RequireSource(bank, source);
 
             var matched = new List<object>();

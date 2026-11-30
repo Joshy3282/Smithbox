@@ -37,7 +37,8 @@ public static class McpMaterialTools
     {
         return McpMainThread.Run(() =>
         {
-            var (_, bank, _) = RequireMaterialEditor(RequireProject());
+            var project = RequireProject();
+            var (_, bank, _) = RequireMaterialEditor(project);
             var wanted = ParseType(type, allowAll: true);
 
             var matched = new List<object>();
@@ -65,6 +66,7 @@ public static class McpMaterialTools
                         name,
                         type = binder.SourceType.ToString(),
                         binder = binder.Name,
+                        vanillaStatus = project.VFS.FileStatus(binder.FilePath).ToString(),
                         shader = shaderPath,
                         unreadable = file == null ? true : (bool?)null,
                         modified = file?.IsDirty == true ? true : (bool?)null
@@ -88,7 +90,8 @@ public static class McpMaterialTools
     {
         return McpMainThread.Run(() =>
         {
-            var (_, bank, _) = RequireMaterialEditor(RequireProject());
+            var project = RequireProject();
+            var (_, bank, _) = RequireMaterialEditor(project);
             var reference = RequireMaterial(bank, name, type);
             var material = MaterialOf(reference.File);
 
