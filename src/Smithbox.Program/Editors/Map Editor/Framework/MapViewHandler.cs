@@ -196,10 +196,21 @@ public class MapViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_MapEdit_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_MapEdit_View{view.ViewIndex}_v3");
+            var builtLayout = BuildDefaultLayout(dsid, view);
+            if (builtLayout)
+            {
+                _pendingFocusFrames[view.ViewIndex] = 2;
+            }
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_MapEditorView);
 
             view.Display(dsid, view.ViewIndex, Editor.CommandQueue.DoFocus && view == activeView, view == activeView);
+
+            if (_pendingFocusFrames.TryGetValue(view.ViewIndex, out var frames) && frames > 0)
+            {
+                ImGui.SetWindowFocus($@"{LOC.Get("MAP_Window_Properties")}##mapEditor_Properties_{view.ViewIndex}");
+                _pendingFocusFrames[view.ViewIndex] = frames - 1;
+            }
 
             ImGui.End();
         }
@@ -217,5 +228,46 @@ public class MapViewHandler
 
             ViewToClose = null;
         }
+    }
+
+    private readonly Dictionary<int, int> _pendingFocusFrames = new();
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, MapEditorView view)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.18f, &leftId, &restId);
+
+        uint mapListId;
+        uint mapContentsId;
+        ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.45f, &mapListId, &mapContentsId);
+
+        uint rightId;
+        uint centerId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.25f / 0.82f, &rightId, &centerId);
+
+        var idx = view.ViewIndex;
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("MAP_Window_Map_List")}##mapEditor_MapList_{idx}", mapListId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("MAP_Window_Map_Contents")}##mapEditor_MapContents_{idx}", mapContentsId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("MAP_Window_Properties")}##mapEditor_Properties_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("MAP_Window_Tools")}##mapEditor_ToolWindow_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("MAP_Window_Map_Data")}##mapEditor_MapData_{idx}", centerId);
+
+        foreach (var viewport in view.ViewportHandler.Viewports)
+        {
+            if (viewport?.Viewport is StudioCore.Editors.Viewport.VulkanViewport vp)
+            {
+                ImGuiP.DockBuilderDockWindow($@"{LOC.Get("VIEWPORT_Window_Name")}###{vp.ID}", centerId);
+            }
+        }
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }

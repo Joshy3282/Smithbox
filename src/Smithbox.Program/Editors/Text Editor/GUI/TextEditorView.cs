@@ -122,7 +122,6 @@ public class TextEditorView : IEditorView
         // or tabbed into. It used to follow the mouse hover, so shortcuts changed target
         // as the mouse crossed panels.
         // Container List
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TextEditorView);
         if (ImGui.Begin($@"{LOC.Get("TEXT_Window_Container_List")}###textEditor_ContainerList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -141,7 +140,6 @@ public class TextEditorView : IEditorView
         ImGui.End();
 
         // File List
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TextEditorView);
         if (ImGui.Begin($@"{LOC.Get("TEXT_Window_File_List")}###textEditor_FileList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -160,7 +158,6 @@ public class TextEditorView : IEditorView
         ImGui.End();
 
         // Text Entry List
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TextEditorView);
         if (ImGui.Begin($@"{LOC.Get("TEXT_Window_Text_Entries")}###textEditor_TextEntryList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -179,7 +176,6 @@ public class TextEditorView : IEditorView
         ImGui.End();
 
         // Text Contents
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TextEditorView);
         if (ImGui.Begin($@"{LOC.Get("TEXT_Window_Text_Content")}###textEditor_TextContents_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -200,7 +196,6 @@ public class TextEditorView : IEditorView
         if (CFG.Current.Interface.Interface_TextEditor_ToolWindow)
         {
             // Tools
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_TextEditorView);
             if (ImGui.Begin($@"{LOC.Get("TEXT_Window_Tools")}###textEditor_ToolWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
             {

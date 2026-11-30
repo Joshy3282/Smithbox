@@ -51,7 +51,6 @@ public class MapViewportView
                 continue;
             }
 
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_MapEditorView);
 
             if (viewport.Viewport is VulkanViewport vulkanViewport)

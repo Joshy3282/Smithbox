@@ -599,7 +599,6 @@ public class ModelEditorView : IEditorView, IActionEventHandler
 
     private void DisplayWindows(uint dockspaceId, int viewIndex, bool doFocus, bool isActiveView)
     {
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_ModelEditorView);
         if (ImGui.Begin($@"{LOC.Get("MODEL_Window_Source_List")}##modelEditor_SourceList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -618,7 +617,6 @@ public class ModelEditorView : IEditorView, IActionEventHandler
         ImGui.End();
 
         // File List
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_ModelEditorView);
         if (ImGui.Begin($@"{LOC.Get("MODEL_Window_File_List")}##modelEditor_FileList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -637,7 +635,6 @@ public class ModelEditorView : IEditorView, IActionEventHandler
         ImGui.End();
 
         // Contents
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_ModelEditorView);
         if (ImGui.Begin($@"{LOC.Get("MODEL_Window_Model_Contents")}##modelEditor_Contents_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -655,10 +652,30 @@ public class ModelEditorView : IEditorView, IActionEventHandler
 
         ImGui.End();
 
+        // Viewport
+        ViewportWindow.Display(dockspaceId);
+
+        // Properties
+        ImGui.SetNextWindowClass(ref GUI.DockGroup_ModelEditorView);
+        if (ImGui.Begin($@"{LOC.Get("MODEL_Window_Properties")}##modelEditor_Properties_{viewIndex}", GUI.GetInnerWindowFlags()))
+        {
+            var width = ImGui.GetContentRegionAvail().X;
+            var height = ImGui.GetContentRegionAvail().Y;
+
+            if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
+            {
+                FocusManager.SetFocus(EditorFocusContext.ModelEditor_Properties);
+                Editor.ViewHandler.ActiveView = this;
+            }
+
+            Properties.Display();
+        }
+
+        ImGui.End();
+
         if (CFG.Current.Interface.Interface_ModelEditor_ToolWindow)
         {
             // Tools
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_ModelEditorView);
             if (ImGui.Begin($@"{LOC.Get("MODEL_Window_Tools")}##modelEditor_ToolWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
             {
@@ -676,28 +693,6 @@ public class ModelEditorView : IEditorView, IActionEventHandler
 
             ImGui.End();
         }
-
-        // Viewport
-        ViewportWindow.Display(dockspaceId);
-
-        // Properties
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
-        ImGui.SetNextWindowClass(ref GUI.DockGroup_ModelEditorView);
-        if (ImGui.Begin($@"{LOC.Get("MODEL_Window_Properties")}##modelEditor_Properties_{viewIndex}", GUI.GetInnerWindowFlags()))
-        {
-            var width = ImGui.GetContentRegionAvail().X;
-            var height = ImGui.GetContentRegionAvail().Y;
-
-            if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
-            {
-                FocusManager.SetFocus(EditorFocusContext.ModelEditor_Properties);
-                Editor.ViewHandler.ActiveView = this;
-            }
-
-            Properties.Display();
-        }
-
-        ImGui.End();
     }
 
 

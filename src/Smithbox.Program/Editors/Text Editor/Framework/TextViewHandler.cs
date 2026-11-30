@@ -154,10 +154,16 @@ public class TextViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_TextEditor_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_TextEditor_View{view.ViewIndex}_v2");
+            var builtLayout = BuildDefaultLayout(dsid, view.ViewIndex);
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_TextEditorView);
 
             view.Display(dsid, view.ViewIndex, Editor.CommandQueue.DoFocus && view == activeView, view == activeView);
+
+            if (builtLayout)
+            {
+                ImGui.SetWindowFocus($@"{LOC.Get("TEXT_Window_Text_Content")}###textEditor_TextContents_{view.ViewIndex}");
+            }
 
             ImGui.End();
         }
@@ -175,5 +181,35 @@ public class TextViewHandler
 
             ViewToClose = null;
         }
+    }
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, int idx)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.20f, &leftId, &restId);
+
+        uint containerId;
+        uint fileId;
+        ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.35f, &containerId, &fileId);
+
+        uint entriesId;
+        uint rightId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Left, 0.30f / 0.80f, &entriesId, &rightId);
+
+        ImGuiP.DockBuilderDockWindow($@"###textEditor_ContainerList_{idx}", containerId);
+        ImGuiP.DockBuilderDockWindow($@"###textEditor_FileList_{idx}", fileId);
+        ImGuiP.DockBuilderDockWindow($@"###textEditor_TextEntryList_{idx}", entriesId);
+        ImGuiP.DockBuilderDockWindow($@"###textEditor_TextContents_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"###textEditor_ToolWindow_{idx}", rightId);
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }

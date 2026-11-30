@@ -338,7 +338,6 @@ public class MapEditorView : IEditorView
     private void DisplayWindows(uint dockspaceId, int viewIndex, bool doFocus, bool isActiveView)
     {
         // Map List
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_MapEditorView);
         if (ImGui.Begin($@"{LOC.Get("MAP_Window_Map_List")}##mapEditor_MapList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -357,7 +356,6 @@ public class MapEditorView : IEditorView
         ImGui.End();
 
         // Map Contents
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_MapEditorView);
 
         // Brought forward (out from behind another tab of its dock) by Go To
@@ -387,7 +385,6 @@ public class MapEditorView : IEditorView
         DisplayCenterWindow(dockspaceId, viewIndex);
 
         // Properties
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_MapEditorView);
         if (ImGui.Begin($@"{LOC.Get("MAP_Window_Properties")}##mapEditor_Properties_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -408,7 +405,6 @@ public class MapEditorView : IEditorView
         if (CFG.Current.Interface.Interface_MapEditor_ToolWindow)
         {
             // Tools
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_MapEditorView);
             if (ImGui.Begin($@"{LOC.Get("MAP_Window_Tools")}##mapEditor_ToolWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
             {

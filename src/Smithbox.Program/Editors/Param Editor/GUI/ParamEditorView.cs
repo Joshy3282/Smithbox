@@ -66,7 +66,6 @@ public class ParamEditorView : IEditorView
         Param.Row activeRow = Selection.GetActiveRow();
 
         // Params
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_ParamEditorView);
         if (ImGui.Begin($@"{LOC.Get("PARAM_Window_Params")}###paramEditor_ParamList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -89,7 +88,6 @@ public class ParamEditorView : IEditorView
         {
             if (ParamTableWindow.IsInTableGroupMode(activeParam))
             {
-                ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
                 ImGui.SetNextWindowClass(ref GUI.DockGroup_ParamEditorView);
                 if (ImGui.Begin($@"{LOC.Get("PARAM_Window_Tables")}###paramEditor_TableList_{viewIndex}", GUI.GetInnerWindowFlags()))
                 {
@@ -112,7 +110,6 @@ public class ParamEditorView : IEditorView
         // Rows
         if (Selection.ActiveStayParam == null)
         {
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_ParamEditorView);
             if (ImGui.Begin($@"{LOC.Get("PARAM_Window_Rows")}###paramEditor_RowList_{viewIndex}", GUI.GetInnerWindowFlags()))
             {
@@ -134,7 +131,6 @@ public class ParamEditorView : IEditorView
         if (Selection.ActiveStayParam == null)
         {
             // Fields
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_ParamEditorView);
             if (ImGui.Begin($@"{LOC.Get("PARAM_Window_Fields")}###paramEditor_FieldList_{viewIndex}", GUI.GetInnerWindowFlags()))
             {
@@ -157,7 +153,6 @@ public class ParamEditorView : IEditorView
         if (Selection.ActiveStayParam != null)
         {
             // Fields
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_ParamEditorView);
             if (ImGui.Begin($@"{LOC.Get("PARAM_Window_StayParam_Fields")}###paramEditor_StayParam_FieldList_{viewIndex}", GUI.GetInnerWindowFlags()))
             {
@@ -179,7 +174,6 @@ public class ParamEditorView : IEditorView
         // Tools
         if (CFG.Current.Interface.Interface_ParamEditor_ToolWindow)
         {
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_ParamEditorView);
             if (ImGui.Begin($@"{LOC.Get("PARAM_Window_Tool_Window")}###paramEditor_ToolWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
             {

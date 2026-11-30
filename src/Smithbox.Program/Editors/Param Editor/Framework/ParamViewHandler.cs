@@ -191,10 +191,16 @@ public class ParamViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_ParamEditor_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_ParamEditor_View{view.ViewIndex}_v2");
+            var builtLayout = BuildDefaultLayout(dsid, view.ViewIndex);
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_ParamEditorView);
 
             view.Display(dsid, view.ViewIndex, Editor.CommandQueue.DoFocus && view == activeView, view == activeView);
+
+            if (builtLayout)
+            {
+                ImGui.SetWindowFocus($@"{LOC.Get("PARAM_Window_Fields")}###paramEditor_FieldList_{view.ViewIndex}");
+            }
 
             ImGui.End();
         }
@@ -212,5 +218,32 @@ public class ParamViewHandler
 
             ViewToClose = null;
         }
+    }
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, int idx)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint paramsId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.22f, &paramsId, &restId);
+
+        uint rowsId;
+        uint rightId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Left, 0.24f / 0.78f, &rowsId, &rightId);
+
+        ImGuiP.DockBuilderDockWindow($@"###paramEditor_ParamList_{idx}", paramsId);
+        ImGuiP.DockBuilderDockWindow($@"###paramEditor_TableList_{idx}", paramsId);
+        ImGuiP.DockBuilderDockWindow($@"###paramEditor_RowList_{idx}", rowsId);
+        ImGuiP.DockBuilderDockWindow($@"###paramEditor_FieldList_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"###paramEditor_StayParam_FieldList_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"###paramEditor_ToolWindow_{idx}", rightId);
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }
