@@ -66,12 +66,21 @@ public class ProjectileEditorScreen : EditorScreen
             ImGui.EndMenuBar();
         }
 
-        var dsid = ImGui.GetID("DockSpace_ProjectileEditor");
-        BuildDefaultLayout(dsid);
+        var dsid = ImGui.GetID("DockSpace_ProjectileEditor_v2");
+        if (BuildDefaultLayout(dsid))
+            _pendingFocusFrames = 2;
         ImGui.DockSpace(dsid, new Vector2(0, 0), ImGuiDockNodeFlags.None, ref GUI.DockGroup_ProjectileEditor);
 
         View.Display(dsid);
+
+        if (_pendingFocusFrames > 0)
+        {
+            ImGui.SetWindowFocus(ProjectileEditorView.PropertiesWindowId);
+            _pendingFocusFrames--;
+        }
     }
+
+    private int _pendingFocusFrames;
 
     /// <summary>projectile/select/&lt;param&gt;/&lt;row id&gt;: shows a row of a bullet or spell param</summary>
     private void HandleCommands(string[] commands)
@@ -175,32 +184,29 @@ public class ProjectileEditorScreen : EditorScreen
     /// The list on the left, the properties over the Tools window on the right, and the viewport between them, the
     /// first time the editor is shown. Once the layout exists it is left alone.
     /// </summary>
-    private static unsafe void BuildDefaultLayout(uint dockspaceId)
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId)
     {
         if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
-            return;
+            return false;
 
         ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
         ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
 
         uint listId;
         uint restId;
-        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.2f, &listId, &restId);
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.22f, &listId, &restId);
 
         uint sideId;
         uint centerId;
-        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.3f, &sideId, &centerId);
-
-        uint propertiesId;
-        uint toolsId;
-        ImGuiP.DockBuilderSplitNode(sideId, ImGuiDir.Up, 0.55f, &propertiesId, &toolsId);
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.30f, &sideId, &centerId);
 
         ImGuiP.DockBuilderDockWindow(ProjectileEditorView.ListWindowId, listId);
-        ImGuiP.DockBuilderDockWindow(ProjectileEditorView.PropertiesWindowId, propertiesId);
-        ImGuiP.DockBuilderDockWindow(ProjectileEditorView.ToolWindowId, toolsId);
+        ImGuiP.DockBuilderDockWindow(ProjectileEditorView.PropertiesWindowId, sideId);
+        ImGuiP.DockBuilderDockWindow(ProjectileEditorView.ToolWindowId, sideId);
         ImGuiP.DockBuilderDockWindow(ProjectileViewportWindow.WindowId, centerId);
 
         ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 
     // ---- viewport

@@ -133,10 +133,18 @@ public class EsdViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_EsdEditor_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_EsdEditor_View{view.ViewIndex}_v2");
+            if (BuildDefaultLayout(dsid, view.ViewIndex))
+                _pendingFocusFrames[view.ViewIndex] = 2;
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_EsdEditorView);
 
             view.Display(dsid);
+
+            if (_pendingFocusFrames.TryGetValue(view.ViewIndex, out var frames) && frames > 0)
+            {
+                ImGui.SetWindowFocus($"###esdEditor_Properties_{view.ViewIndex}");
+                _pendingFocusFrames[view.ViewIndex] = frames - 1;
+            }
 
             ImGui.End();
         }
@@ -152,5 +160,37 @@ public class EsdViewHandler
             RemoveView(ViewToClose);
             ViewToClose = null;
         }
+    }
+
+    private readonly Dictionary<int, int> _pendingFocusFrames = new();
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, int idx)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.20f, &leftId, &restId);
+
+        uint filesId;
+        uint machinesId;
+        ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.40f, &filesId, &machinesId);
+
+        uint rightId;
+        uint centerId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.28f / 0.80f, &rightId, &centerId);
+
+        ImGuiP.DockBuilderDockWindow($"###esdEditor_Files_{idx}", filesId);
+        ImGuiP.DockBuilderDockWindow($"###esdEditor_Machines_{idx}", machinesId);
+        ImGuiP.DockBuilderDockWindow($"###esdEditor_States_{idx}", centerId);
+        ImGuiP.DockBuilderDockWindow($"###esdEditor_Properties_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($"###esdEditor_Tools_{idx}", rightId);
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }

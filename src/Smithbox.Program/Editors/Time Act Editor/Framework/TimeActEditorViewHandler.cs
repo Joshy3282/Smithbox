@@ -199,10 +199,18 @@ public class TimeActEditorViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_TimeActEdit_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_TimeActEdit_View{view.ViewIndex}_v3");
+            if (BuildDefaultLayout(dsid, view))
+                _pendingFocusFrames[view.ViewIndex] = 3;
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_TimeActEditorView);
 
             view.Display(dsid, view.ViewIndex, Editor.CommandQueue.DoFocus && view == activeView, view == activeView);
+
+            if (_pendingFocusFrames.TryGetValue(view.ViewIndex, out var frames) && frames > 0)
+            {
+                ImGui.SetWindowFocus($@"{LOC.Get("TAE_Editor_Properties_Window")}##timeActEditor_PropertiesWindow_{view.ViewIndex}");
+                _pendingFocusFrames[view.ViewIndex] = frames - 1;
+            }
 
             ImGui.End();
         }
@@ -220,5 +228,52 @@ public class TimeActEditorViewHandler
 
             ViewToClose = null;
         }
+    }
+
+    private readonly Dictionary<int, int> _pendingFocusFrames = new();
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, TimeActEditorView view)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.22f, &leftId, &restId);
+
+        uint sourceId;
+        uint leftBottomId;
+        ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.30f, &sourceId, &leftBottomId);
+
+        uint selId;
+        uint animSelId;
+        ImGuiP.DockBuilderSplitNode(leftBottomId, ImGuiDir.Up, 0.50f, &selId, &animSelId);
+
+        uint rightId;
+        uint centerId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.26f / 0.78f, &rightId, &centerId);
+
+        uint graphId;
+        uint viewportId;
+        ImGuiP.DockBuilderSplitNode(centerId, ImGuiDir.Down, 0.30f, &graphId, &viewportId);
+
+        var idx = view.ViewIndex;
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("TAE_Editor_Source_Window")}##timeActEditor_SourceWindow_{idx}", sourceId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("TAE_Editor_Selection_Window")}##timeActEditor_SelectionWindow_{idx}", selId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("TAE_Editor_Animation_Selection_Window")}##timeActEditor_AnimationSelectionWindow_{idx}", animSelId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("TAE_Editor_Graph_Window")}##timeActEditor_GraphWindow_{idx}", graphId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("TAE_Editor_Properties_Window")}##timeActEditor_PropertiesWindow_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("TAE_Editor_Tool_Window")}##timeActEditor_ToolWindow_{idx}", rightId);
+
+        if (view.ViewportWindow?.Viewport is StudioCore.Editors.Viewport.VulkanViewport vp)
+        {
+            ImGuiP.DockBuilderDockWindow($@"{LOC.Get("VIEWPORT_Window_Name")}###{vp.ID}", viewportId);
+        }
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }

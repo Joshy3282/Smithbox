@@ -193,7 +193,6 @@ public class TimeActEditorView : IEditorView
     private void DisplayWindows(uint dockspaceId, int viewIndex, bool doFocus, bool isActiveView)
     {
         // Source Window
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
         if (ImGui.Begin($@"{LOC.Get("TAE_Editor_Source_Window")}##timeActEditor_SourceWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -212,7 +211,6 @@ public class TimeActEditorView : IEditorView
         ImGui.End();
 
         // Selection Window
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
         if (ImGui.Begin($@"{LOC.Get("TAE_Editor_Selection_Window")}##timeActEditor_SelectionWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -231,7 +229,6 @@ public class TimeActEditorView : IEditorView
         ImGui.End();
 
         // Animation Selection Window
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
         if (ImGui.Begin($@"{LOC.Get("TAE_Editor_Animation_Selection_Window")}##timeActEditor_AnimationSelectionWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -250,7 +247,6 @@ public class TimeActEditorView : IEditorView
         ImGui.End();
 
         // Graph Window
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
         if (ImGui.Begin($@"{LOC.Get("TAE_Editor_Graph_Window")}##timeActEditor_GraphWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -272,7 +268,6 @@ public class TimeActEditorView : IEditorView
         ViewportWindow.Display(dockspaceId);
 
         // Properties Window
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
         if (ImGui.Begin($@"{LOC.Get("TAE_Editor_Properties_Window")}##timeActEditor_PropertiesWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -293,7 +288,6 @@ public class TimeActEditorView : IEditorView
         if (CFG.Current.Interface.Interface_TimeActEditor_ToolWindow)
         {
             // Tool Window
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
             if (ImGui.Begin($@"{LOC.Get("TAE_Editor_Tool_Window")}##timeActEditor_ToolWindow_{viewIndex}", GUI.GetInnerWindowFlags()))
             {

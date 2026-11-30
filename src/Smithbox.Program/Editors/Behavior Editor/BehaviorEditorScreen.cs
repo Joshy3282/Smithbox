@@ -62,10 +62,54 @@ public class BehaviorEditorScreen : EditorScreen
             ImGui.EndMenuBar();
         }
 
-        var dsid = ImGui.GetID("DockSpace_BehaviorEditor");
+        var dsid = ImGui.GetID("DockSpace_BehaviorEditor_v2");
+        if (BuildDefaultLayout(dsid))
+            _pendingFocusFrames = 2;
         ImGui.DockSpace(dsid, new Vector2(0, 0), ImGuiDockNodeFlags.None, ref GUI.DockGroup_BehaviorEditor);
 
         View.Display(dsid);
+
+        if (_pendingFocusFrames > 0)
+        {
+            ImGui.SetWindowFocus("###behaviorEditor_Graph");
+            ImGui.SetWindowFocus("###behaviorEditor_Properties");
+            _pendingFocusFrames--;
+        }
+    }
+
+    private int _pendingFocusFrames;
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.20f, &leftId, &restId);
+
+        uint filesId;
+        uint statesId;
+        ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.40f, &filesId, &statesId);
+
+        uint rightId;
+        uint centerId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.28f / 0.80f, &rightId, &centerId);
+
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Files", filesId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_States", statesId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Graph", centerId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Transitions", centerId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Animations", centerId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Structures", centerId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Properties", rightId);
+        ImGuiP.DockBuilderDockWindow("###behaviorEditor_Tools", rightId);
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 
     /// <summary>

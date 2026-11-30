@@ -128,7 +128,6 @@ public class FxEditorView : IEditorView
 
     private void Window(string title, uint dockspace, EditorFocusContext focus, Action draw, ImGuiWindowFlags? flags = null)
     {
-        ImGui.SetNextWindowDockID(dockspace, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_FxEditorView);
         if (ImGui.Begin(title, flags ?? GUI.GetInnerWindowFlags()))
         {

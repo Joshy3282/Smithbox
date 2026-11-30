@@ -62,7 +62,9 @@ public class LuaEditorScreen : EditorScreen
             ImGui.EndMenuBar();
         }
 
-        var dsid = ImGui.GetID("DockSpace_LuaEditor");
+        var dsid = ImGui.GetID("DockSpace_LuaEditor_v3");
+        if (BuildDefaultLayout(dsid))
+            _pendingFocusFrames = 3;
         ImGui.DockSpace(dsid, new Vector2(0, 0), ImGuiDockNodeFlags.None, ref GUI.DockGroup_LuaEditor);
 
         if (Bank == null)
@@ -83,11 +85,43 @@ public class LuaEditorScreen : EditorScreen
 
         // The create / duplicate / delete script dialogs
         Commands.Draw();
+
+        if (_pendingFocusFrames > 0)
+        {
+            ImGui.SetWindowFocus("###luaEditor_Script");
+            _pendingFocusFrames--;
+        }
+    }
+
+    private int _pendingFocusFrames;
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint filesId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.22f, &filesId, &restId);
+
+        uint toolsId;
+        uint scriptId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.28f / 0.78f, &toolsId, &scriptId);
+
+        ImGuiP.DockBuilderDockWindow("###luaEditor_Files", filesId);
+        ImGuiP.DockBuilderDockWindow("###luaEditor_Script", scriptId);
+        ImGuiP.DockBuilderDockWindow("###LuaEditorViewport", scriptId);
+        ImGuiP.DockBuilderDockWindow("###luaEditor_Tools", toolsId);
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 
     private void Window(string titleKey, string id, EditorFocusContext focus, uint dockspaceId, Action draw, ImGuiWindowFlags? flags = null)
     {
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_LuaEditorView);
 
         if (ImGui.Begin($"{LOC.Get(titleKey)}###{id}", flags ?? GUI.GetInnerWindowFlags()))

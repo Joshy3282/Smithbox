@@ -146,10 +146,18 @@ public class FxViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_FxEditor_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_FxEditor_View{view.ViewIndex}_v3");
+            if (BuildDefaultLayout(dsid, view))
+                _pendingFocusFrames[view.ViewIndex] = 3;
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_FxEditorView);
 
             view.Display(dsid);
+
+            if (_pendingFocusFrames.TryGetValue(view.ViewIndex, out var frames) && frames > 0)
+            {
+                ImGui.SetWindowFocus($"###fxEditor_Inspector_{view.ViewIndex}");
+                _pendingFocusFrames[view.ViewIndex] = frames - 1;
+            }
 
             ImGui.End();
         }
@@ -160,5 +168,43 @@ public class FxViewHandler
             AddNewView = false;
         }
 
+    }
+
+    private readonly Dictionary<int, int> _pendingFocusFrames = new();
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, FxEditorView view)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.22f, &leftId, &restId);
+
+        uint listId;
+        uint treeId;
+        ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.45f, &listId, &treeId);
+
+        uint rightId;
+        uint centerId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.28f / 0.78f, &rightId, &centerId);
+
+        var idx = view.ViewIndex;
+        ImGuiP.DockBuilderDockWindow($"###fxEditor_EffectList_{idx}", listId);
+        ImGuiP.DockBuilderDockWindow($"###fxEditor_EffectTree_{idx}", treeId);
+        ImGuiP.DockBuilderDockWindow($"###fxEditor_Inspector_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($"###fxEditor_CurveEditor_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($"###fxEditor_Tools_{idx}", rightId);
+
+        if (view.ViewportWindow?.Viewport is StudioCore.Editors.Viewport.VulkanViewport vp)
+        {
+            ImGuiP.DockBuilderDockWindow($@"{LOC.Get("VIEWPORT_Window_Name")}###{vp.ID}", centerId);
+        }
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }

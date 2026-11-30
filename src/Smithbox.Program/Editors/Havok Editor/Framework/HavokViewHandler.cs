@@ -152,10 +152,21 @@ public class HavokViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_HavokEdit_View{view.ViewIndex}");
+            var dsid = ImGui.GetID($"DockSpace_{Editor.IdPrefix}_View{view.ViewIndex}_v3");
+            if (BuildDefaultLayout(dsid, view.ViewIndex, Editor))
+                _pendingFocusFrames[view.ViewIndex] = 3;
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref Editor.ViewDockGroup);
 
             view.Display(dsid, view.ViewIndex, Editor.CommandQueue.DoFocus && view == activeView, view == activeView);
+
+            if (_pendingFocusFrames.TryGetValue(view.ViewIndex, out var frames) && frames > 0)
+            {
+                if (Editor.BehaviorMode)
+                    ImGui.SetWindowFocus("###BehaviorEditorViewport");
+                else
+                    ImGui.SetWindowFocus($@"{LOC.Get("HAVOK_Window_Properties")}##{Editor.IdPrefix}_Properties_{view.ViewIndex}");
+                _pendingFocusFrames[view.ViewIndex] = frames - 1;
+            }
 
             ImGui.End();
         }
@@ -173,5 +184,64 @@ public class HavokViewHandler
 
             ViewToClose = null;
         }
+    }
+
+    private readonly Dictionary<int, int> _pendingFocusFrames = new();
+
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId, int idx, HavokEditorScreen editor)
+    {
+        if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
+            return false;
+
+        ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
+
+        uint leftId;
+        uint restId;
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.22f, &leftId, &restId);
+
+        uint rightId;
+        uint centerId;
+        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.28f / 0.78f, &rightId, &centerId);
+
+        var p = editor.IdPrefix;
+        if (editor.BehaviorMode)
+        {
+            uint filesId;
+            uint categoriesId;
+            ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.45f, &filesId, &categoriesId);
+
+            ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_File_List")}##{p}_FileList_{idx}", filesId);
+            ImGuiP.DockBuilderDockWindow($@"###{p}_BehaviorCategories_{idx}", categoriesId);
+        }
+        else
+        {
+            uint catId;
+            uint leftBottomId;
+            ImGuiP.DockBuilderSplitNode(leftId, ImGuiDir.Up, 0.25f, &catId, &leftBottomId);
+
+            uint binderId;
+            uint fileId;
+            ImGuiP.DockBuilderSplitNode(leftBottomId, ImGuiDir.Up, 0.45f, &binderId, &fileId);
+
+            ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Category_List")}##{p}_CategoryList_{idx}", catId);
+            ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Binder_List")}##{p}_BinderList_{idx}", binderId);
+            ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_File_List")}##{p}_FileList_{idx}", fileId);
+            ImGuiP.DockBuilderDockWindow($@"###{p}_BehaviorCategories_{idx}", catId);
+        }
+
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Contents")}##{p}_Contents_{idx}", centerId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Graph")}##{p}_Graph_{idx}", centerId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Script")}##{p}_Script_{idx}", centerId);
+        if (editor.BehaviorMode)
+        {
+            ImGuiP.DockBuilderDockWindow("###BehaviorEditorViewport", rightId);
+            ImGuiP.DockBuilderDockWindow($"###{p}_Animation", rightId);
+        }
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Properties")}##{p}_Properties_{idx}", rightId);
+        ImGuiP.DockBuilderDockWindow($@"{LOC.Get("HAVOK_Window_Tools")}##{p}_Tools_{idx}", rightId);
+
+        ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 }

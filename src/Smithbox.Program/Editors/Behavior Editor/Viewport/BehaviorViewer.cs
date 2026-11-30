@@ -251,7 +251,6 @@ public class BehaviorViewer : IDisposable
 
         EnsureViewport();
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
 
         if (Viewport is VulkanViewport vulkan)
@@ -259,7 +258,6 @@ public class BehaviorViewer : IDisposable
         else if (Viewport is NullViewport nullViewport)
             nullViewport.Display();
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
 
         if (ImGui.Begin($"{LOC.Get("BHV_Viewer_Window_Animation")}###{Editor.IdPrefix}_Animation", GUI.GetInnerWindowFlags()))

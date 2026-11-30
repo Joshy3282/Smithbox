@@ -78,7 +78,6 @@ public class FxViewportWindow
 
     public void Display(uint dockspaceId)
     {
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_FxEditorView);
 
         if (Viewport is VulkanViewport vulkanViewport)

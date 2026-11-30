@@ -191,15 +191,17 @@ public class ParamViewHandler
                 }
             }
 
-            var dsid = ImGui.GetID($"DockSpace_ParamEditor_View{view.ViewIndex}_v2");
-            var builtLayout = BuildDefaultLayout(dsid, view.ViewIndex);
+            var dsid = ImGui.GetID($"DockSpace_ParamEditor_View{view.ViewIndex}_v3");
+            if (BuildDefaultLayout(dsid, view.ViewIndex))
+                _pendingFocusFrames[view.ViewIndex] = 3;
             ImGui.DockSpace(dsid, new Vector2(0, 0), ref GUI.DockGroup_ParamEditorView);
 
             view.Display(dsid, view.ViewIndex, Editor.CommandQueue.DoFocus && view == activeView, view == activeView);
 
-            if (builtLayout)
+            if (_pendingFocusFrames.TryGetValue(view.ViewIndex, out var frames) && frames > 0)
             {
-                ImGui.SetWindowFocus($@"{LOC.Get("PARAM_Window_Fields")}###paramEditor_FieldList_{view.ViewIndex}");
+                ImGui.SetWindowFocus($"###paramEditor_FieldList_{view.ViewIndex}");
+                _pendingFocusFrames[view.ViewIndex] = frames - 1;
             }
 
             ImGui.End();
@@ -219,6 +221,8 @@ public class ParamViewHandler
             ViewToClose = null;
         }
     }
+
+    private readonly Dictionary<int, int> _pendingFocusFrames = new();
 
     private static unsafe bool BuildDefaultLayout(uint dockspaceId, int idx)
     {

@@ -45,7 +45,6 @@ public class TimeActViewportWindow
 
     public void Display(uint dockspaceId)
     {
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_TimeActEditorView);
 
         if (Viewport is VulkanViewport vulkanViewport)

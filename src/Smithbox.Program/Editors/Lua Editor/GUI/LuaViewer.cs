@@ -415,7 +415,6 @@ public class LuaViewer : IDisposable, ILuaScene, ILuaNpc
         if (!EnsureViewport())
             return;
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_LuaEditorView);
         if (Viewport is VulkanViewport vulkan)
             vulkan.Display();

@@ -202,7 +202,6 @@ public class HavokEditorView : IEditorView
         // Category
         // -> Type of hkx to populate/reference
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
         if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Category_List")}##{Editor.IdPrefix}_CategoryList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -223,7 +222,6 @@ public class HavokEditorView : IEditorView
         // Binder List
         // -> Binders that contain the specified type of hkx files
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
         if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Binder_List")}##{Editor.IdPrefix}_BinderList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -247,7 +245,6 @@ public class HavokEditorView : IEditorView
         // File List
         // -> The hkx files within a binder
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
         if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_File_List")}##{Editor.IdPrefix}_FileList_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -285,7 +282,6 @@ public class HavokEditorView : IEditorView
         // -> What the Contents window lists: for a behavior (Outline, Animations, State Machines ...),
         //    for any other file (Outline)
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
         if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Categories")}###{Editor.IdPrefix}_BehaviorCategories_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -306,7 +302,6 @@ public class HavokEditorView : IEditorView
         // Contents
         // -> The selected category's list (the Outline tree, the Animations table ...)
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
         if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Contents")}##{Editor.IdPrefix}_Contents_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -338,7 +333,6 @@ public class HavokEditorView : IEditorView
 
         if (showGraph)
         {
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
             if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Graph")}##{Editor.IdPrefix}_Graph_{viewIndex}", GUI.GetInnerWindowFlags()))
             {
@@ -361,7 +355,6 @@ public class HavokEditorView : IEditorView
         // -> The shown behavior file's action scripts (decompiled), where call sites and callbacks jump to
         if (behaviorView.IsShown)
         {
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
 
             if (behaviorView.ScriptView.FocusRequested)
@@ -381,10 +374,13 @@ public class HavokEditorView : IEditorView
             ImGui.End();
         }
 
+        // Viewport and Animation (drawn before Properties/Tools so tab order is Viewport, Animation, Properties, Tools)
+        if (Editor.BehaviorMode)
+            Editor.Viewer?.Display(dockspaceId, this);
+
         // Properties
         // -> Editor for the havok properties (copy MapHavokPropertyView)
 
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
         if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Properties")}##{Editor.IdPrefix}_Properties_{viewIndex}", GUI.GetInnerWindowFlags()))
         {
@@ -405,7 +401,6 @@ public class HavokEditorView : IEditorView
         // Tools
         if (Editor.ShowToolWindow)
         {
-            ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowClass(ref Editor.ViewDockGroup);
             if (ImGui.Begin($@"{LOC.Get("HAVOK_Window_Tools")}##{Editor.IdPrefix}_Tools_{viewIndex}", GUI.GetInnerWindowFlags()))
             {
@@ -423,11 +418,6 @@ public class HavokEditorView : IEditorView
 
             ImGui.End();
         }
-
-        // Viewport and Animation
-        // -> The behavior selection's clips played on a character (the Behavior Editor's only)
-        if (Editor.BehaviorMode)
-            Editor.Viewer?.Display(dockspaceId, this);
 
         // The behavior dialogs (Add Animation, Clone State ...) can be opened from the Contents or Graph window,
         // so they're drawn here, outside both, where they're opened and drawn in the same place
