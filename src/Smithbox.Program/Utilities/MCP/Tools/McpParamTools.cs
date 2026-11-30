@@ -5,6 +5,7 @@ using StudioCore.Editors.ParamEditor;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -112,12 +113,14 @@ public static class McpParamTools
         [Description("Optional: only rows whose name contains this text.")] string nameFilter = null,
         [Description("Rows to skip (for paging). Default 0.")] int offset = 0,
         [Description("Rows to return, at most 500. Default 100.")] int limit = 100,
+        [Description("Optional: bank name ('primary', 'vanilla', or an aux bank name from list_param_banks). Default 'primary'.")] string bank = null,
         CancellationToken cancellationToken = default)
     {
         return McpMainThread.Run(() =>
         {
             var editor = RequireParamEditor(RequireProject());
-            var p = RequireParam(Bank(editor), param);
+            var resolvedBank = ResolveBank(editor, bank);
+            var p = RequireParam(resolvedBank, param);
 
             var rows = p.Rows.AsEnumerable();
             if (!string.IsNullOrWhiteSpace(nameFilter))
@@ -176,12 +179,14 @@ public static class McpParamTools
         [Description("Optional: only these fields (internal names).")] string[] fields = null,
         [Description("Include fields at their default value (0, empty). Default true.")] bool includeDefaults = true,
         [Description("When several rows share the ID: which one (0 = first). Default 0.")] int occurrence = 0,
+        [Description("Optional: bank name ('primary', 'vanilla', or an aux bank name from list_param_banks). Default 'primary'.")] string bank = null,
         CancellationToken cancellationToken = default)
     {
         return McpMainThread.Run(() =>
         {
             var editor = RequireParamEditor(RequireProject());
-            var p = RequireParam(Bank(editor), param);
+            var resolvedBank = ResolveBank(editor, bank);
+            var p = RequireParam(resolvedBank, param);
             var row = RequireRow(p, id, occurrence);
             var meta = GetParamMeta(editor, p);
 
@@ -246,6 +251,305 @@ public static class McpParamTools
             }
 
             return sb.ToString();
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "list_param_banks", Title = "List loaded param banks", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Lists the primary, vanilla, and loaded aux/comparison regulation banks (ordered newest to oldest).")]
+    public static Task<string> ListParamBanks(CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var editor = RequireParamEditor(RequireProject());
+            var data = editor.Project.Handler.ParamData;
+
+            var auxBanks = data.SortedAuxBanks
+                .Select(kv => new
+                {
+                    name = kv.Key,
+                    paramCount = kv.Value?.Params?.Count ?? 0,
+                    version = kv.Value?.ParamVersion ?? 0
+                })
+                .ToList();
+
+            return ToJson(new
+            {
+                primary = new
+                {
+                    name = "primary",
+                    paramCount = data.PrimaryBank?.Params?.Count ?? 0,
+                    version = data.PrimaryBank?.ParamVersion ?? 0
+                },
+                vanilla = new
+                {
+                    name = "vanilla",
+                    paramCount = data.VanillaBank?.Params?.Count ?? 0,
+                    version = data.VanillaBank?.ParamVersion ?? 0
+                },
+                auxBanks
+            });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "load_aux_regulation", Title = "Load regulation file for comparison", Destructive = false, OpenWorld = false)]
+    [Description("Loads an older regulation.bin (or param file) from disk as an aux bank so it can be inspected and compared.")]
+    public static async Task<string> LoadAuxRegulation(
+        [Description("Full path to the regulation.bin or param file.")] string path,
+        [Description("Optional: display name for this bank. Defaults to the file name.")] string name = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            throw Error($"File not found: '{path}'");
+
+        var paramData = await McpMainThread.Run(() =>
+        {
+            var editor = RequireParamEditor(RequireProject());
+            return editor.Project.Handler.ParamData;
+        }, cancellationToken);
+
+        var bankName = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name.Trim();
+        if (string.IsNullOrWhiteSpace(name) &&
+            (bankName.Equals("regulation.bin", StringComparison.OrdinalIgnoreCase) ||
+             bankName.Equals("Data0.bdt", StringComparison.OrdinalIgnoreCase) ||
+             bankName.Equals("enc_regulation.bnd.dcx", StringComparison.OrdinalIgnoreCase)))
+        {
+            var dirName = Path.GetFileName(Path.GetDirectoryName(path));
+            bankName = $"{dirName} ({bankName})";
+        }
+
+        var ok = await paramData.SetupAuxBankFromFile(path, bankName);
+        if (!ok)
+            throw Error($"Failed to load regulation/param file '{path}' as '{bankName}'.");
+
+        var paramCount = paramData.AuxBanks.TryGetValue(bankName, out var loaded) ? loaded?.Params?.Count ?? 0 : 0;
+        return ToJson(new { loaded = true, name = bankName, paramCount });
+    }
+
+    [McpServerTool(Name = "get_row_history", Title = "Compare row across all versions", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Compares a row across primary, all loaded aux regulation banks (newest to oldest), and vanilla. " +
+                 "Shows which versions have the row and which fields changed across versions.")]
+    public static Task<string> GetRowHistory(
+        [Description("Param name.")] string param,
+        [Description("Row ID.")] int id,
+        [Description("Optional: only these fields (internal names).")] string[] fields = null,
+        [Description("Only return fields that differ across at least two versions where the row exists. Default true.")] bool onlyChanges = true,
+        [Description("When several rows share the ID: which one (0 = first). Default 0.")] int occurrence = 0,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var editor = RequireParamEditor(RequireProject());
+            var data = editor.Project.Handler.ParamData;
+
+            var banks = new List<(string name, ParamBank bank)> { ("primary", data.PrimaryBank) };
+            foreach (var kv in data.SortedAuxBanks)
+            {
+                banks.Add((kv.Key, kv.Value));
+            }
+            if (data.VanillaBank != null)
+            {
+                banks.Add(("vanilla", data.VanillaBank));
+            }
+
+            var bankRows = new List<(string name, Param param, Param.Row row)>();
+            foreach (var (bankName, bank) in banks)
+            {
+                Param p = null;
+                bank?.Params?.TryGetValue(param, out p);
+                var r = GetRowAtOccurrence(p, id, occurrence);
+                bankRows.Add((bankName, p, r));
+            }
+
+            var presentBanks = bankRows.Where(b => b.row != null).ToList();
+            if (presentBanks.Count == 0)
+                throw Error($"Row {id} was not found in param '{param}' in any loaded bank.");
+
+            var refParam = presentBanks[0].param;
+            var meta = GetParamMeta(editor, refParam);
+
+            IEnumerable<Param.Column> columns = refParam.Columns;
+            if (fields != null && fields.Length > 0)
+                columns = fields.Select(f => RequireColumn(editor, refParam, f));
+
+            var fieldResults = new List<object>();
+            foreach (var col in columns)
+            {
+                var fieldName = col.Def.InternalName;
+                var fm = GetFieldMeta(editor, meta, col.Def);
+                var valuesByBank = new Dictionary<string, string>();
+                var distinctValues = new HashSet<string>();
+
+                foreach (var (bankName, p, r) in bankRows)
+                {
+                    if (r == null || p == null)
+                        continue;
+
+                    var targetCol = p.Columns.FirstOrDefault(c => c.Def.InternalName == fieldName);
+                    if (targetCol == null)
+                        continue;
+
+                    var val = r[targetCol].Value;
+                    var formatted = FormatValue(val);
+                    var enumName = EnumName(fm, val);
+                    var display = enumName != null ? $"{formatted} ({enumName})" : formatted;
+                    valuesByBank[bankName] = display;
+                    distinctValues.Add(formatted);
+                }
+
+                if (onlyChanges && distinctValues.Count <= 1)
+                    continue;
+
+                fieldResults.Add(new { field = fieldName, values = valuesByBank });
+            }
+
+            return ToJson(new
+            {
+                param,
+                id,
+                versionsPresent = bankRows.Select(b => new { bank = b.name, present = b.row != null, name = NullIfEmpty(b.row?.Name) }).ToList(),
+                fieldCount = fieldResults.Count,
+                fields = fieldResults
+            });
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "compare_param_banks", Title = "Compare two param banks", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Compares a param (or a specific row) between two banks ('primary', 'vanilla', or any aux bank name). " +
+                 "If rowId is omitted, lists added/removed/modified row IDs; if rowId is given, lists differing fields.")]
+    public static Task<string> CompareParamBanks(
+        [Description("Param name.")] string param,
+        [Description("Newer/target bank ('primary', 'vanilla', or aux bank name). Default 'primary'.")] string bankA = "primary",
+        [Description("Older/baseline bank ('primary', 'vanilla', or aux bank name). Default 'vanilla'.")] string bankB = "vanilla",
+        [Description("Optional: compare a single row ID in detail (field-by-field diff).")] int? rowId = null,
+        [Description("Max rows to return when rowId is omitted (up to 500). Default 100.")] int limit = 100,
+        [Description("When several rows share the ID: which one (0 = first). Default 0.")] int occurrence = 0,
+        CancellationToken cancellationToken = default)
+    {
+        return McpMainThread.Run(() =>
+        {
+            var editor = RequireParamEditor(RequireProject());
+            var resolvedA = ResolveBank(editor, bankA);
+            var resolvedB = ResolveBank(editor, bankB);
+
+            Param paramA = null;
+            Param paramB = null;
+            resolvedA?.Params?.TryGetValue(param, out paramA);
+            resolvedB?.Params?.TryGetValue(param, out paramB);
+
+            if (paramA == null)
+                throw Error($"Param '{param}' was not found in bank '{bankA}'.");
+            if (paramB == null)
+                throw Error($"Param '{param}' was not found in bank '{bankB}'.");
+
+            if (rowId.HasValue)
+            {
+                var rA = GetRowAtOccurrence(paramA, rowId.Value, occurrence);
+                var rB = GetRowAtOccurrence(paramB, rowId.Value, occurrence);
+                if (rA == null && rB == null)
+                    throw Error($"Row {rowId.Value} not found in '{param}' in either '{bankA}' or '{bankB}'.");
+
+                var meta = GetParamMeta(editor, paramA);
+                var diffs = new List<object>();
+
+                if (rA != null && rB != null)
+                {
+                    foreach (var colA in paramA.Columns)
+                    {
+                        var colB = paramB.Columns.FirstOrDefault(c => c.Def.InternalName == colA.Def.InternalName);
+                        if (colB == null)
+                            continue;
+
+                        var valA = rA[colA].Value;
+                        var valB = rB[colB].Value;
+                        var type = (ParamEditorPseudoColumn.None, colA).GetColumnType();
+                        if (ParamUtils.IsValueDiff(ref valA, ref valB, type))
+                        {
+                            var fm = GetFieldMeta(editor, meta, colA.Def);
+                            diffs.Add(new
+                            {
+                                field = colA.Def.InternalName,
+                                bankA = FormatValue(valA),
+                                bankB = FormatValue(valB),
+                                enumA = EnumName(fm, valA),
+                                enumB = EnumName(fm, valB)
+                            });
+                        }
+                    }
+                }
+
+                return ToJson(new
+                {
+                    param,
+                    rowId = rowId.Value,
+                    bankA,
+                    bankB,
+                    inBankA = rA != null,
+                    inBankB = rB != null,
+                    nameA = NullIfEmpty(rA?.Name),
+                    nameB = NullIfEmpty(rB?.Name),
+                    diffCount = diffs.Count,
+                    diffs
+                });
+            }
+
+            var cap = Math.Clamp(limit, 1, MaxRowsPerCall);
+            var mapA = new Dictionary<int, Param.Row>();
+            foreach (var r in paramA.Rows) mapA.TryAdd(r.ID, r);
+            var mapB = new Dictionary<int, Param.Row>();
+            foreach (var r in paramB.Rows) mapB.TryAdd(r.ID, r);
+
+            var added = new List<object>();
+            var removed = new List<object>();
+            var modified = new List<object>();
+
+            foreach (var (id, rA) in mapA)
+            {
+                if (!mapB.TryGetValue(id, out var rB))
+                {
+                    if (added.Count < cap) added.Add(new { id, name = NullIfEmpty(rA.Name) });
+                }
+                else
+                {
+                    bool changed = false;
+                    foreach (var colA in paramA.Columns)
+                    {
+                        var colB = paramB.Columns.FirstOrDefault(c => c.Def.InternalName == colA.Def.InternalName);
+                        if (colB == null) continue;
+                        var vA = rA[colA].Value;
+                        var vB = rB[colB].Value;
+                        if (ParamUtils.IsValueDiff(ref vA, ref vB, (ParamEditorPseudoColumn.None, colA).GetColumnType()))
+                        {
+                            changed = true;
+                            break;
+                        }
+                    }
+                    if (changed && modified.Count < cap)
+                    {
+                        modified.Add(new { id, name = NullIfEmpty(rA.Name) });
+                    }
+                }
+            }
+
+            foreach (var (id, rB) in mapB)
+            {
+                if (!mapA.ContainsKey(id) && removed.Count < cap)
+                {
+                    removed.Add(new { id, name = NullIfEmpty(rB.Name) });
+                }
+            }
+
+            return ToJson(new
+            {
+                param,
+                bankA,
+                bankB,
+                addedCount = added.Count,
+                removedCount = removed.Count,
+                modifiedCount = modified.Count,
+                added,
+                removed,
+                modified
+            });
         }, cancellationToken);
     }
     #endregion
@@ -369,6 +673,40 @@ public static class McpParamTools
     #endregion
 
     #region Helpers
+    private static ParamBank ResolveBank(ParamEditorScreen editor, string bankName)
+    {
+        var data = editor.Project.Handler.ParamData;
+        if (string.IsNullOrWhiteSpace(bankName) || bankName.Equals("primary", StringComparison.OrdinalIgnoreCase))
+            return data.PrimaryBank;
+
+        if (bankName.Equals("vanilla", StringComparison.OrdinalIgnoreCase))
+            return data.VanillaBank;
+
+        var match = data.AuxBanks.FirstOrDefault(kv => kv.Key.Equals(bankName.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match.Value != null)
+            return match.Value;
+
+        throw Error($"Param bank '{bankName}' not found. Call list_param_banks to see available banks.");
+    }
+
+    private static Param.Row GetRowAtOccurrence(Param param, int id, int occurrence)
+    {
+        if (param == null)
+            return null;
+
+        int seen = 0;
+        foreach (var r in param.Rows)
+        {
+            if (r.ID == id)
+            {
+                if (seen == occurrence)
+                    return r;
+                seen++;
+            }
+        }
+        return null;
+    }
+
     private static string NullIfEmpty(string s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
     private static string RequireParamName(ParamBank bank, Param p) => bank.Params.FirstOrDefault(e => e.Value == p).Key;

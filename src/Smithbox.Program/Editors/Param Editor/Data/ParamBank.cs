@@ -1781,10 +1781,13 @@ public class ParamBank : IDisposable
 
         if (!TargetFS.FileExists(systemParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
 
-            successfulLoad = false;
+                successfulLoad = false;
+            }
         }
         else
         {
@@ -1924,9 +1927,12 @@ public class ParamBank : IDisposable
         // System Param
         if (!TargetFS.FileExists(systemParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
-            successfulLoad = false;
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
+                successfulLoad = false;
+            }
         }
         else
         {
@@ -1948,10 +1954,13 @@ public class ParamBank : IDisposable
         // Graphics Param
         if (!TargetFS.FileExists(graphicsParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", graphicsParamPath, Name));
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", graphicsParamPath, Name));
 
-            successfulLoad = false;
+                successfulLoad = false;
+            }
         }
         else
         {
@@ -1973,10 +1982,13 @@ public class ParamBank : IDisposable
         // Event Param
         if (!TargetFS.FileExists(eventParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", eventParamPath, Name));
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", eventParamPath, Name));
 
-            successfulLoad = false;
+                successfulLoad = false;
+            }
         }
         else
         {
@@ -2165,10 +2177,13 @@ public class ParamBank : IDisposable
         // System Param
         if (!TargetFS.FileExists(systemParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
 
-            successfulLoad = false;
+                successfulLoad = false;
+            }
         }
         else
         {
@@ -2353,10 +2368,13 @@ public class ParamBank : IDisposable
         // System Param
         if (!TargetFS.FileExists(systemParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
 
-            successfulLoad = false;
+                successfulLoad = false;
+            }
         }
         else
         {
@@ -2570,10 +2588,13 @@ public class ParamBank : IDisposable
         // System Param
         if (!TargetFS.FileExists(systemParamPath))
         {
-            Smithbox.LogError(this,
-                LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
+            if (TargetFS is not SingleFileVirtualFileSystem)
+            {
+                Smithbox.LogError(this,
+                    LOC.Get("PARAM_Data_Failed_to_Find_Param_Path", systemParamPath, Name));
 
-            successfulLoad = false;
+                successfulLoad = false;
+            }
         }
         else
         {

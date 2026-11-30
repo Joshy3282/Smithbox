@@ -5,6 +5,7 @@ using StudioCore.Editors.Common;
 using StudioCore.Logger;
 using StudioCore.Renderer;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -25,6 +26,17 @@ public class ParamData : IDisposable
     public ParamBank PrimaryBank;
     public ParamBank VanillaBank;
     public Dictionary<string, ParamBank> AuxBanks = new();
+
+    public IEnumerable<KeyValuePair<string, ParamBank>> SortedAuxBanks
+    {
+        get
+        {
+            lock (AuxBanks)
+            {
+                return AuxBanks.OrderByDescending(x => x.Key, new VersionComparer()).ToList();
+            }
+        }
+    }
 
     public Dictionary<string, PARAMDEF> ParamDefs = new();
     public Dictionary<string, PARAMDEF> ParamDefsByFilename = new();
@@ -354,6 +366,8 @@ public class ParamData : IDisposable
             default: break;
         }
 
+        _ = Task.Run(LoadConvInstallsAuxBanks);
+
         return true;
     }
 
@@ -373,14 +387,7 @@ public class ParamData : IDisposable
             Smithbox.LogError(this, LOC.Get("PARAM_Data_Setup_AuxBank_FAIL", targetProject.Descriptor.ProjectName));
         }
 
-        if (AuxBanks.ContainsKey(targetProject.Descriptor.ProjectName))
-        {
-            AuxBanks[targetProject.Descriptor.ProjectName] = newAuxBank;
-        }
-        else
-        {
-            AuxBanks.Add(targetProject.Descriptor.ProjectName, newAuxBank);
-        }
+        AuxBanks[targetProject.Descriptor.ProjectName] = newAuxBank;
 
         // The new bank has no diffs yet (against primary or vanilla). Callers used to rely on the next param click,
         // which re-diffed everything.
@@ -389,6 +396,57 @@ public class ParamData : IDisposable
         Smithbox.Log(this, LOC.Get("PARAM_Data_Setup_AuxBank_PASS", targetProject.Descriptor.ProjectName));
 
         return true;
+    }
+
+    public async Task<bool> SetupAuxBankFromFile(string targetFilePath, string bankName)
+    {
+        var targetFs = new SingleFileVirtualFileSystem(targetFilePath);
+        var newAuxBank = new ParamBank(bankName, Project, targetFs);
+
+        Task<bool> auxBankTask = newAuxBank.Load();
+        bool auxBankTaskResult = await auxBankTask;
+
+        if (!auxBankTaskResult)
+        {
+            if (newAuxBank.Params != null && newAuxBank.Params.Count > 0)
+            {
+                auxBankTaskResult = true;
+            }
+        }
+
+        if (auxBankTaskResult)
+        {
+            lock (AuxBanks)
+            {
+                AuxBanks[bankName] = newAuxBank;
+            }
+            RequestFullDiffRefresh(true);
+            Smithbox.Log(this, $"[Param Editor] Setup Aux PARAM Bank '{bankName}' from file: {targetFilePath}");
+            return true;
+        }
+        else
+        {
+            Smithbox.LogError(this, $"[Param Editor] Failed to setup Aux PARAM Bank from file: {targetFilePath}");
+            return false;
+        }
+    }
+
+    private async Task LoadConvInstallsAuxBanks()
+    {
+        string path = @"F:\convinstalls";
+        if (Directory.Exists(path))
+        {
+            var files = Directory.GetFiles(path, "regulation*.bin");
+            var targetFiles = files
+                .Select(f => new { Path = f, Name = Path.GetFileName(f) })
+                .Where(x => x.Name.StartsWith("regulation", StringComparison.OrdinalIgnoreCase) &&
+                            x.Name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) &&
+                            x.Name.Length > "regulation.bin".Length)
+                .ToList();
+
+            var tasks = targetFiles.Select(file => SetupAuxBankFromFile(file.Path, file.Name));
+            await Task.WhenAll(tasks);
+        }
     }
 
     public async Task<bool> SetupParamDefs()
@@ -1744,4 +1802,141 @@ public class ParamData : IDisposable
         GC.SuppressFinalize(this);
     }
     #endregion
+}
+
+public class SingleFileVirtualFileSystem : Andre.IO.VFS.VirtualFileSystem
+{
+    private readonly string _targetFilePath;
+    private static readonly string[] MainParamFileNames = new[]
+    {
+        "regulation.bin",
+        "Data0.bdt",
+        "enc_regulation.bnd.dcx",
+        "regulation.bnd.dcx",
+        "gameparam.parambnd.dcx",
+        "gameparam_dlc2.parambnd.dcx",
+        "gameparam.parambnd",
+    };
+
+    public SingleFileVirtualFileSystem(string targetFilePath)
+    {
+        _targetFilePath = targetFilePath;
+    }
+
+    public override bool IsReadOnly => true;
+    public override Andre.IO.VFS.VirtualDirectory FsRoot => throw new NotImplementedException();
+
+    public override bool FileExists(Andre.IO.VFS.VirtualFileSystem.VFSPath path)
+    {
+        var pStr = path.ToString().TrimStart('/').TrimStart('\\').Replace('\\', '/');
+        var filename = Path.GetFileName(pStr);
+        if (MainParamFileNames.Contains(filename, StringComparer.OrdinalIgnoreCase))
+        {
+            return File.Exists(_targetFilePath);
+        }
+        return false;
+    }
+
+    public override bool TryGetFile(Andre.IO.VFS.VirtualFileSystem.VFSPath path, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Andre.IO.VFS.VirtualFile file)
+    {
+        var pStr = path.ToString().TrimStart('/').TrimStart('\\').Replace('\\', '/');
+        var filename = Path.GetFileName(pStr);
+        if (MainParamFileNames.Contains(filename, StringComparer.OrdinalIgnoreCase) && File.Exists(_targetFilePath))
+        {
+            file = new Andre.IO.VFS.RealVirtualFileSystem.RealVirtualFile(_targetFilePath, true);
+            return true;
+        }
+        file = null;
+        return false;
+    }
+
+    public override bool DirectoryExists(Andre.IO.VFS.VirtualFileSystem.VFSPath path) => false;
+    public override IEnumerable<Andre.IO.VFS.VirtualFile> EnumerateFiles() => throw new NotImplementedException();
+    public override void Delete(string path) => throw new NotImplementedException();
+    public override void Copy(string from, string to) => throw new NotImplementedException();
+    public override void Move(string from, string to) => throw new NotImplementedException();
+}
+
+public class VersionComparer : IComparer<string>
+{
+    public int Compare(string fileA, string fileB)
+    {
+        if (fileA == null && fileB == null) return 0;
+        if (fileA == null) return -1;
+        if (fileB == null) return 1;
+
+        string verA = GetVersionString(fileA);
+        string verB = GetVersionString(fileB);
+
+        string[] partsA = verA.Split('.');
+        string[] partsB = verB.Split('.');
+
+        int length = Math.Max(partsA.Length, partsB.Length);
+        for (int i = 0; i < length; i++)
+        {
+            string partA = i < partsA.Length ? partsA[i] : "0";
+            string partB = i < partsB.Length ? partsB[i] : "0";
+
+            (int numA, string suffixA) = ParsePart(partA);
+            (int numB, string suffixB) = ParsePart(partB);
+
+            if (numA != numB)
+            {
+                return numA.CompareTo(numB);
+            }
+
+            int suffixComp = string.Compare(suffixA, suffixB, StringComparison.OrdinalIgnoreCase);
+            if (suffixComp != 0)
+            {
+                return suffixComp;
+            }
+        }
+
+        return 0;
+    }
+
+    private string GetVersionString(string fileName)
+    {
+        string name = Path.GetFileNameWithoutExtension(fileName);
+        if (name.StartsWith("regulation", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name.Substring("regulation".Length);
+        }
+        if (name.StartsWith("enc_regulation", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name.Substring("enc_regulation".Length);
+        }
+
+        int firstDigit = -1;
+        for (int i = 0; i < name.Length; i++)
+        {
+            if (char.IsDigit(name[i]))
+            {
+                firstDigit = i;
+                break;
+            }
+        }
+        if (firstDigit != -1)
+        {
+            name = name.Substring(firstDigit);
+        }
+
+        return name;
+    }
+
+    private (int, string) ParsePart(string part)
+    {
+        int num = 0;
+        int idx = 0;
+        while (idx < part.Length && char.IsDigit(part[idx]))
+        {
+            idx++;
+        }
+        if (idx > 0)
+        {
+            int.TryParse(part.Substring(0, idx), out num);
+        }
+        string suffix = part.Substring(idx);
+        return (num, suffix);
+    }
 }
