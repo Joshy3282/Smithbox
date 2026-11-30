@@ -179,7 +179,7 @@ public class PreferencesMenu
 
         if (ImGui.BeginTabItem($"{LOC.Get("PREF_Tab_System")}##systemTab"))
         {
-            ImGui.BeginChild("systemPrefSection");
+            BeginPrefChild("systemPrefSection");
 
             DisplaySettings(SystemPrefList);
 
@@ -190,7 +190,7 @@ public class PreferencesMenu
 
         if (ImGui.BeginTabItem($"{LOC.Get("PREF_Tab_Project")}##projectTab"))
         {
-            ImGui.BeginChild("projectPrefSection");
+            BeginPrefChild("projectPrefSection");
 
             DisplaySettings(ProjectPrefList);
 
@@ -201,7 +201,7 @@ public class PreferencesMenu
 
         if (ImGui.BeginTabItem($"{LOC.Get("PREF_Tab_Interface")}##interfaceTab"))
         {
-            ImGui.BeginChild("interfacePrefSection");
+            BeginPrefChild("interfacePrefSection");
 
             DisplaySettings(InterfacePrefList);
 
@@ -212,7 +212,7 @@ public class PreferencesMenu
 
         if (ImGui.BeginTabItem($"{LOC.Get("PREF_Tab_Viewport")}##viewportTab"))
         {
-            ImGui.BeginChild("viewportPrefSection");
+            BeginPrefChild("viewportPrefSection");
 
             DisplaySettings(ViewportPrefList);
 
@@ -237,6 +237,14 @@ public class PreferencesMenu
         ImGui.EndTabBar();
     }
 
+    private static void BeginPrefChild(string id)
+    {
+        var pad = 8.0f * DPI.UIScale();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(pad, pad));
+        ImGui.BeginChild(id, System.Numerics.Vector2.Zero, ImGuiChildFlags.AlwaysUseWindowPadding);
+        ImGui.PopStyleVar();
+    }
+
     /// <summary>
     /// A tab of one editor's preferences, skipped when the editor isn't loaded or has no preferences
     /// </summary>
@@ -247,7 +255,7 @@ public class PreferencesMenu
 
         if (ImGui.BeginTabItem($"{LOC.Get(titleKey)}##{id}Tab"))
         {
-            ImGui.BeginChild($"{id}PrefSection");
+            BeginPrefChild($"{id}PrefSection");
 
             DisplaySettings(prefs);
 

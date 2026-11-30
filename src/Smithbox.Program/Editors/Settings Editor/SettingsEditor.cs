@@ -30,7 +30,7 @@ public class SettingsEditor
         {
             DisplayMenuBar();
 
-            dockspaceId = ImGui.GetID("DockSpace_SettingsEditor_v2");
+            dockspaceId = ImGui.GetID("DockSpace_SettingsEditor_v4");
 
             BuildDefaultLayout(dockspaceId);
 
@@ -141,12 +141,8 @@ public class SettingsEditor
         ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
         ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
 
-        uint shortcutsId;
-        uint preferencesId;
-        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Right, 0.50f, &shortcutsId, &preferencesId);
-
-        ImGuiP.DockBuilderDockWindow(PreferencesWindowId, preferencesId);
-        ImGuiP.DockBuilderDockWindow(ShortcutsWindowId, shortcutsId);
+        ImGuiP.DockBuilderDockWindow(PreferencesWindowId, dockspaceId);
+        ImGuiP.DockBuilderDockWindow(ShortcutsWindowId, dockspaceId);
 
         ImGuiP.DockBuilderFinish(dockspaceId);
     }
@@ -173,7 +169,6 @@ public class SettingsEditor
     /// </summary>
     private static bool BeginPane(string title, string windowId, uint dockspaceId)
     {
-        ImGui.SetNextWindowDockID(dockspaceId, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowClass(ref GUI.DockGroup_SettingsEditor);
 
         return ImGui.Begin($"{title}{windowId}", GUI.GetInnerWindowFlags());
