@@ -30,7 +30,7 @@ public class SettingsEditor
         {
             DisplayMenuBar();
 
-            dockspaceId = ImGui.GetID("DockSpace_SettingsEditor");
+            dockspaceId = ImGui.GetID("DockSpace_SettingsEditor_v2");
 
             BuildDefaultLayout(dockspaceId);
 
@@ -41,14 +41,6 @@ public class SettingsEditor
 
         if (dockspaceId == 0)
             return;
-
-        // Help
-        if (BeginPane(LOC.Get("PROGRAM_Menu_Header_Help"), HelpWindowId, dockspaceId))
-        {
-            DisplayHelp();
-        }
-
-        ImGui.End();
 
         // Preferences
         if (BeginPane(LOC.Get("PREF_Window_Preferences"), PreferencesWindowId, dockspaceId))
@@ -108,16 +100,37 @@ public class SettingsEditor
             ImGui.EndMenu();
         }
 
+        // Help
+        if (ImGui.BeginMenu($"{LOC.Get("PROGRAM_Menu_Header_Help")}##settingsHelpMenu"))
+        {
+            if (ImGui.MenuItem("Wiki##wikiAction"))
+            {
+                OpenLink(LOC.Get("HELP_Wiki_Link"));
+            }
+            GUI.Tooltip(LOC.Get("HELP_Action_Go_To_Wiki_TT"));
+
+            if (ImGui.MenuItem("GitHub Repository##githubAction"))
+            {
+                OpenLink(LOC.Get("HELP_Github_Link"));
+            }
+            GUI.Tooltip(LOC.Get("HELP_Action_Go_To_Github_TT"));
+
+            ImGui.Separator();
+
+            ImGui.TextDisabled($"v.{Smithbox.Instance._version}");
+
+            ImGui.EndMenu();
+        }
+
         ImGui.EndMenuBar();
     }
 
     // The pane windows' ids; their titles are localized, so only these parts are used to find them
-    private const string HelpWindowId = "###settingsHelp";
     private const string PreferencesWindowId = "###settingsPreferences";
     private const string ShortcutsWindowId = "###settingsShortcuts";
 
     /// <summary>
-    /// Splits the dockspace into Help | Preferences | Shortcuts the first time it is shown. Once the layout exists
+    /// Splits the dockspace into Preferences | Shortcuts the first time it is shown. Once the layout exists
     /// (built here, or as the user rearranged it and imgui.ini kept it) it is left alone.
     /// </summary>
     private static unsafe void BuildDefaultLayout(uint dockspaceId)
@@ -128,16 +141,10 @@ public class SettingsEditor
         ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
         ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
 
-        uint helpId;
-        uint restId;
-        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Left, 0.25f, &helpId, &restId);
-
-        // Of the remaining 75%: Shortcuts takes 35% of the whole, Preferences the 40% left
         uint shortcutsId;
         uint preferencesId;
-        ImGuiP.DockBuilderSplitNode(restId, ImGuiDir.Right, 0.35f / 0.75f, &shortcutsId, &preferencesId);
+        ImGuiP.DockBuilderSplitNode(dockspaceId, ImGuiDir.Right, 0.50f, &shortcutsId, &preferencesId);
 
-        ImGuiP.DockBuilderDockWindow(HelpWindowId, helpId);
         ImGuiP.DockBuilderDockWindow(PreferencesWindowId, preferencesId);
         ImGuiP.DockBuilderDockWindow(ShortcutsWindowId, shortcutsId);
 
@@ -170,29 +177,6 @@ public class SettingsEditor
         ImGui.SetNextWindowClass(ref GUI.DockGroup_SettingsEditor);
 
         return ImGui.Begin($"{title}{windowId}", GUI.GetInnerWindowFlags());
-    }
-
-    private void DisplayHelp()
-    {
-        ImGui.Text(LOC.Get("HELP_Current_Version", Smithbox.Instance._version));
-
-        ImGui.Separator();
-
-        var buttonWidth = new Vector2(-1, 0);
-
-        // Go to Wiki
-        if (ImGui.Button($"{LOC.Get("HELP_Action_Go_To_Wiki")}##wikiAction", buttonWidth))
-        {
-            OpenLink(LOC.Get("HELP_Wiki_Link"));
-        }
-        GUI.Tooltip(LOC.Get("HELP_Action_Go_To_Wiki_TT"));
-
-        // Go to Github Repository
-        if (ImGui.Button($"{LOC.Get("HELP_Action_Go_To_Github")}##githubAction", buttonWidth))
-        {
-            OpenLink(LOC.Get("HELP_Github_Link"));
-        }
-        GUI.Tooltip(LOC.Get("HELP_Action_Go_To_Github_TT"));
     }
 
     private static void OpenLink(string link)
