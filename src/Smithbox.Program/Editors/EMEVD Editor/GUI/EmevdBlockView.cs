@@ -39,6 +39,16 @@ public class EmevdBlockView
     private int DiffRevision = -1;
     private SequenceDiffResult DiffResult;
 
+    // Raw JS script view
+    private bool ScriptViewMode;
+    private readonly ScriptCodeView RawScriptView = new();
+    private EmevdFileWrapper RawFile;
+    private EMEVD.Event RawEvent;
+    private int RawRevision = -1;
+    private string RawScriptText = "";
+    private string RawVanillaText;
+    private bool RawAllAdded;
+
     // Collapsed C-blocks, by their header instruction (instructions keep their identity through edits and undo); a
     // hidden line maps to the row of the header hiding it
     private readonly HashSet<EMEVD.Instruction> Collapsed = new(ReferenceEqualityComparer.Instance);
@@ -280,6 +290,18 @@ public class EmevdBlockView
         Comments?.EnsureLoaded(View.Selection.SelectedFile);
 
         DrawHeader();
+
+        if (ScriptViewMode)
+        {
+            ImGui.BeginChild("emevdScript", Vector2.Zero, ImGuiChildFlags.Borders);
+            if (Script == null)
+                ImGui.TextDisabled(LOC.Get("EMEVD_Script_No_Event"));
+            else
+                DrawRawScript(View.Selection.SelectedFile, View.Selection.SelectedEvent);
+            ImGui.EndChild();
+            return;
+        }
+
         UpdateMatches();
         DrawFilterBar();
 
@@ -312,6 +334,17 @@ public class EmevdBlockView
             selection.GoBack();
         ImGui.EndDisabled();
         GUI.Tooltip(LOC.Get("EMEVD_Script_Back_TT"));
+
+        ImGui.SameLine();
+        ImGui.Checkbox("Script View##emevdScriptViewToggle", ref ScriptViewMode);
+        GUI.Tooltip("Show the selected event as raw JavaScript.");
+
+        if (ScriptViewMode && Script != null)
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Copy##emevdScriptCopy") && !string.IsNullOrEmpty(RawScriptView.CurrentText))
+                ImGui.SetClipboardText(RawScriptView.CurrentText);
+        }
 
         if (Script != null)
         {
@@ -1228,6 +1261,33 @@ public class EmevdBlockView
     private void DrawIndex(ImDrawListPtr drawList, EmevdLine line, Vector2 pos)
     {
         drawList.AddText(pos, ImGui.GetColorU32(ImGuiCol.TextDisabled), line.Index.ToString());
+    }
+
+    private void DrawRawScript(EmevdFileWrapper file, EMEVD.Event ev)
+    {
+        if (file == null || ev == null)
+            return;
+
+        var catalog = Catalog;
+        if (RawFile != file || RawEvent != ev || RawRevision != file.Revision)
+        {
+            RawFile = file;
+            RawEvent = ev;
+            RawRevision = file.Revision;
+            RawScriptText = EmevdScriptFormatter.Format(catalog, ev);
+            RawVanillaText = null;
+            RawAllAdded = false;
+        }
+
+        if (RawVanillaText == null && !RawAllAdded && file.TryGetVanillaEvent(ev, out var status, out var vanilla))
+        {
+            if (status == VanillaStatus.Added || vanilla == null && status == VanillaStatus.Modified)
+                RawAllAdded = true;
+            else if (status == VanillaStatus.Modified && vanilla != null)
+                RawVanillaText = EmevdScriptFormatter.Format(catalog, vanilla);
+        }
+
+        RawScriptView.Draw("emevdRawScript", RawScriptText, RawVanillaText, RawAllAdded, ScriptSyntaxKind.JavaScript);
     }
 
     private SequenceDiffResult GetEventDiff(EmevdFileWrapper file, EMEVD.Event ev)

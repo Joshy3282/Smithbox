@@ -41,6 +41,16 @@ public class EsdStateView
     private bool DiffComputed;
     private DiffChangeKind[] DiffRowChanges;
 
+    // Raw Python script view
+    private bool ScriptViewMode;
+    private readonly ScriptCodeView RawScriptView = new();
+    private EsdFileWrapper RawFile;
+    private long? RawMachine;
+    private int RawRevision = -1;
+    private string RawScriptText = "";
+    private string RawVanillaText;
+    private bool RawAllAdded;
+
     /// <summary>A chip a click can edit: a literal of an expression, or a transition's target</summary>
     private class ChipHit
     {
@@ -140,6 +150,18 @@ public class EsdStateView
         Refresh();
         Comments?.EnsureLoaded(View.Selection.SelectedFile);
         DrawHeader();
+
+        if (ScriptViewMode)
+        {
+            ImGui.BeginChild("esdStates", Vector2.Zero, ImGuiChildFlags.Borders);
+            if (View.Selection.Machine == null || View.Selection.SelectedMachine is not long mid)
+                ImGui.TextDisabled(LOC.Get("ESD_States_No_Machine"));
+            else
+                DrawRawScript(View.Selection.SelectedFile, mid, View.Selection.Machine);
+            ImGui.EndChild();
+            return;
+        }
+
         UpdateMatches();
         DrawFilterBar();
 
@@ -186,6 +208,17 @@ public class EsdStateView
         if (ImGui.Checkbox($"{LOC.Get("ESD_Comments_Toggle")}##esdShowComments", ref showComments))
             CFG.Current.EsdEditor.EsdEditor_Show_Comments = showComments;
         GUI.Tooltip(LOC.Get("ESD_Comments_Toggle_TT"));
+
+        ImGui.SameLine();
+        ImGui.Checkbox("Script View##esdScriptViewToggle", ref ScriptViewMode);
+        GUI.Tooltip("Show the selected machine as raw Python.");
+
+        if (ScriptViewMode && selection.Machine != null)
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Copy##esdScriptCopy") && !string.IsNullOrEmpty(RawScriptView.CurrentText))
+                ImGui.SetClipboardText(RawScriptView.CurrentText);
+        }
 
         if (selection.Machine is { } machine && selection.SelectedMachine is long id)
         {
@@ -1809,6 +1842,39 @@ public class EsdStateView
         if (draw)
             drawList.AddText(new Vector2(x, y), ImGui.GetColorU32(new Vector4(1, 1, 1, 1)), text);
         return x + ImGui.CalcTextSize(text).X;
+    }
+
+    private void DrawRawScript(EsdFileWrapper file, long machineId, Dictionary<long, ESD.State> machine)
+    {
+        if (file == null || machine == null)
+            return;
+
+        if (RawFile != file || RawMachine != machineId || RawRevision != file.Container.Revision)
+        {
+            RawFile = file;
+            RawMachine = machineId;
+            RawRevision = file.Container.Revision;
+            RawScriptText = EsdScriptFormatter.Format(Catalog, file, machineId, machine);
+            RawVanillaText = null;
+            RawAllAdded = false;
+        }
+
+        if (RawVanillaText == null && !RawAllAdded && file.Container.TryGetVanillaEsd(file, out var status, out var vanillaEsd))
+        {
+            if (status == VanillaStatus.Added)
+            {
+                RawAllAdded = true;
+            }
+            else if (status == VanillaStatus.Modified && vanillaEsd != null)
+            {
+                if (vanillaEsd.StateGroups.TryGetValue(machineId, out var vanillaMachine))
+                    RawVanillaText = EsdScriptFormatter.Format(Catalog, file, machineId, vanillaMachine);
+                else
+                    RawAllAdded = true;
+            }
+        }
+
+        RawScriptView.Draw("esdRawScript", RawScriptText, RawVanillaText, RawAllAdded, ScriptSyntaxKind.Python);
     }
 
     private DiffChangeKind[] GetRowDiffs()
