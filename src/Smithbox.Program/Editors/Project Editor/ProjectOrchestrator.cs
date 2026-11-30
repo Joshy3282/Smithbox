@@ -187,6 +187,7 @@ public class ProjectOrchestrator : IDisposable
             return false;
 
         ActiveEditorId = id;
+        project.Handler?.EnsureEditorLoaded(id);
         return true;
     }
 

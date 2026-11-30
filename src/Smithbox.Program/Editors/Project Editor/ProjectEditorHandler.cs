@@ -163,6 +163,13 @@ public class ProjectEditorHandler : IDisposable
     private Task<bool> _soundDataTask;
     private Task<bool> _timeActDataTask;
 
+    private static readonly TimeSpan IdleUnloadTimeout = TimeSpan.FromMinutes(5);
+    private readonly object _editorLifecycleLock = new();
+    private readonly Dictionary<string, DateTime> _editorLastUsed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _loadingEditors = new(StringComparer.Ordinal);
+    private ProjectInitType _initType;
+    private DateTime _nextIdleCheck = DateTime.UtcNow.AddSeconds(15);
+
     public ProjectEditorHandler(ProjectEntry project)
     {
         Project = project;
@@ -181,6 +188,7 @@ public class ProjectEditorHandler : IDisposable
 
     public async Task<bool> InitializeData(ProjectInitType initType, bool silent)
     {
+        _initType = initType;
         var tasks = new List<Task<bool>>();
 
         // Project data
@@ -192,6 +200,15 @@ public class ProjectEditorHandler : IDisposable
         ProjectData = new(Project);
         _projectDataTask = LoadTrace.Traced("ProjectData", () => ProjectData.Setup());
         tasks.Add(_projectDataTask);
+
+        // When lazy-loading is enabled (default), defer loading per-editor data until an editor is clicked
+        if (initType is ProjectInitType.ProjectDefined && !CFG.Current.Program.System_Load_All_Editors_On_Startup)
+        {
+            bool[] baseResults = await Task.WhenAll(tasks);
+            if (!silent)
+                LogDataResults();
+            return baseResults.All(r => r);
+        }
 
         // Texture data 
         TextureData = new(Project);
@@ -396,6 +413,9 @@ public class ProjectEditorHandler : IDisposable
 
     public void InitializeEditors(ProjectInitType initType)
     {
+        if (initType is ProjectInitType.ProjectDefined && !CFG.Current.Program.System_Load_All_Editors_On_Startup)
+            return;
+
         EditorScreen firstEditor = null;
 
         if (Project.Descriptor.EnableFileBrowser &&
@@ -532,6 +552,16 @@ public class ProjectEditorHandler : IDisposable
         }
 
         FocusedEditor = firstEditor;
+
+        var now = DateTime.UtcNow;
+        lock (_editorLifecycleLock)
+        {
+            foreach (var entry in EditorRegistry.Entries)
+            {
+                if (entry.Screen(this) != null)
+                    _editorLastUsed[entry.Id] = now;
+            }
+        }
     }
 
     /// <summary>
@@ -547,6 +577,468 @@ public class ProjectEditorHandler : IDisposable
 
         return Smithbox.Orchestrator.ActivateEditor(entry.Id);
     }
+
+    #region Lazy Loading & Idle Unload
+
+    public void MarkEditorUsed(string id)
+    {
+        if (string.IsNullOrEmpty(id))
+            return;
+
+        lock (_editorLifecycleLock)
+            _editorLastUsed[id] = DateTime.UtcNow;
+    }
+
+    public void EnsureEditorLoaded(string id)
+    {
+        if (string.IsNullOrEmpty(id) || Project.IsAuxiliary)
+            return;
+
+        var entry = EditorRegistry.FindById(id);
+        if (entry == null || !entry.IsAvailable(Project))
+            return;
+
+        if (entry.Screen(this) != null)
+        {
+            MarkEditorUsed(id);
+            return;
+        }
+
+        lock (_editorLifecycleLock)
+        {
+            if (entry.Screen(this) != null || !_loadingEditors.Add(id))
+                return;
+        }
+
+        Task.Run(async () =>
+        {
+            try
+            {
+                await LoadEditorAsync(id);
+                MarkEditorUsed(id);
+            }
+            catch (Exception e)
+            {
+                Smithbox.LogError(this, $"Failed to load editor '{id}' on demand", Logger.LogPriority.High, e);
+            }
+            finally
+            {
+                lock (_editorLifecycleLock)
+                    _loadingEditors.Remove(id);
+            }
+        });
+    }
+
+    private Task<bool> EnsureDataAsync(ref Task<bool> taskField, Func<Task<bool>> factory)
+    {
+        lock (_editorLifecycleLock)
+        {
+            if (taskField != null)
+                return taskField;
+            taskField = factory();
+            return taskField;
+        }
+    }
+
+    private Task<bool> EnsureTextureDataAsync() =>
+        EnsureDataAsync(ref _textureDataTask, () =>
+        {
+            TextureData ??= new(Project);
+            return TextureData.Setup();
+        });
+
+    private Task<bool> EnsureMaterialDataAsync() =>
+        EnsureDataAsync(ref _materialDataTask, async () =>
+        {
+            await EnsureTextureDataAsync();
+            MaterialData ??= new(Project);
+            return await MaterialData.Setup();
+        });
+
+    private Task<bool> EnsureParamDataAsync() =>
+        EnsureDataAsync(ref _paramDataTask, () =>
+        {
+            ParamData ??= new(Project);
+            return ParamData.Setup();
+        });
+
+    private Task<bool> EnsureHavokDataAsync() =>
+        EnsureDataAsync(ref _havokDataTask, () =>
+        {
+            HavokData ??= new(Project);
+            return HavokData.Setup();
+        });
+
+    private async Task LoadEditorAsync(string id)
+    {
+        switch (id)
+        {
+            case "file":
+                FileBrowser ??= new FileBrowserScreen(Project);
+                break;
+
+            case "map":
+                await Task.WhenAll(
+                    EnsureMaterialDataAsync(),
+                    EnsureTextureDataAsync(),
+                    EnsureDataAsync(ref _mapDataTask, () => { MapData ??= new(Project); return MapData.Setup(); }));
+                MapEditor ??= new MapEditorScreen(Project);
+                break;
+
+            case "model":
+                await Task.WhenAll(
+                    EnsureMaterialDataAsync(),
+                    EnsureTextureDataAsync(),
+                    EnsureDataAsync(ref _modelDataTask, () => { ModelData ??= new(Project); return ModelData.Setup(); }));
+                ModelEditor ??= new ModelEditorScreen(Project);
+                break;
+
+            case "tae":
+                await Task.WhenAll(
+                    EnsureMaterialDataAsync(),
+                    EnsureTextureDataAsync(),
+                    EnsureDataAsync(ref _timeActDataTask, () => { TimeActData ??= new(Project); return TimeActData.Setup(); }));
+                TimeActEditor ??= new TimeActEditorScreen(Project);
+                break;
+
+            case "param":
+                await Task.WhenAll(EnsureTextureDataAsync(), EnsureParamDataAsync());
+                ParamEditor ??= new ParamEditorScreen(Project);
+                break;
+
+            case "projectile":
+                await Task.WhenAll(EnsureMaterialDataAsync(), EnsureTextureDataAsync(), EnsureParamDataAsync());
+                ParamEditor ??= new ParamEditorScreen(Project);
+                ProjectileEditor ??= new ProjectileEditorScreen(Project);
+                break;
+
+            case "facegen":
+                await Task.WhenAll(EnsureMaterialDataAsync(), EnsureTextureDataAsync(), EnsureParamDataAsync());
+                ParamEditor ??= new ParamEditorScreen(Project);
+                FaceGenEditor ??= new StudioCore.Editors.FaceGenEditor.FaceGenEditorScreen(Project);
+                break;
+
+            case "text":
+                await EnsureDataAsync(ref _textDataTask, () => { TextData ??= new(Project); return TextData.Setup(preloadOtherLanguages: true); });
+                TextEditor ??= new TextEditorScreen(Project);
+                break;
+
+            case "gparam":
+                await EnsureDataAsync(ref _gparamDataTask, () => { GparamData ??= new(Project); return GparamData.Setup(); });
+                GparamEditor ??= new GparamEditorScreen(Project);
+                break;
+
+            case "material":
+                await EnsureMaterialDataAsync();
+                MaterialEditor ??= new MaterialEditorScreen(Project);
+                break;
+
+            case "texture":
+                await EnsureTextureDataAsync();
+                TextureViewer ??= new TextureViewerScreen(Project);
+                break;
+
+            case "hkx":
+                await EnsureHavokDataAsync();
+                HavokEditor ??= new HavokEditorScreen(Project);
+                break;
+
+            case "fx":
+                await Task.WhenAll(
+                    EnsureTextureDataAsync(),
+                    EnsureDataAsync(ref _fxDataTask, () => { FxData ??= new(Project); return FxData.Setup(); }));
+                FxEditor ??= new FxEditorScreen(Project);
+                break;
+
+            case "cutscene":
+                await Task.WhenAll(
+                    EnsureMaterialDataAsync(),
+                    EnsureTextureDataAsync(),
+                    EnsureDataAsync(ref _cutsceneDataTask, () => { CutsceneData ??= new(Project); return CutsceneData.Setup(); }));
+                CutsceneEditor ??= new CutsceneEditorScreen(Project);
+                break;
+
+            case "animation":
+                await Task.WhenAll(EnsureMaterialDataAsync(), EnsureTextureDataAsync());
+                AnimationEditor ??= new StudioCore.Editors.AnimationEditor.AnimationEditorScreen(Project);
+                break;
+
+            case "behavior":
+                if (EditorConditions.UsesBhvBehaviors(Project.Descriptor.ProjectType))
+                    await EnsureDataAsync(ref _behaviorDataTask, () => { BehaviorData ??= new(Project); return BehaviorData.Setup(); });
+                else
+                    await EnsureHavokDataAsync();
+                BehaviorEditor ??= new BehaviorEditorScreen(Project);
+                break;
+
+            case "emevd":
+                await EnsureDataAsync(ref _emevdDataTask, () => { EmevdData ??= new(Project); return EmevdData.Setup(); });
+                EmevdEditor ??= new EmevdEditorScreen(Project);
+                break;
+
+            case "esd":
+                await EnsureDataAsync(ref _esdDataTask, () => { EsdData ??= new(Project); return EsdData.Setup(); });
+                EsdEditor ??= new EsdEditorScreen(Project);
+                break;
+
+            case "lua":
+                await EnsureDataAsync(ref _luaDataTask, () => { LuaData ??= new(Project); return LuaData.Setup(); });
+                LuaEditor ??= new LuaEditorScreen(Project);
+                break;
+
+            case "sound":
+                await EnsureDataAsync(ref _soundDataTask, () => { SoundData ??= new(Project); return SoundData.Setup(); });
+                SoundEditor ??= new SoundEditorScreen(Project);
+                break;
+        }
+    }
+
+    public void UpdateIdleUnload()
+    {
+        if (_initType != ProjectInitType.ProjectDefined || Project.IsAuxiliary)
+            return;
+
+        var now = DateTime.UtcNow;
+        if (now < _nextIdleCheck)
+            return;
+        _nextIdleCheck = now.AddSeconds(15);
+
+        bool unloadedAny = false;
+        var activeId = Smithbox.Orchestrator?.ActiveEditorId;
+
+        foreach (var entry in EditorRegistry.Entries)
+        {
+            var screen = entry.Screen(this);
+            if (screen == null)
+                continue;
+
+            // Keep the currently active editor alive
+            if (entry.Id == activeId)
+            {
+                MarkEditorUsed(entry.Id);
+                continue;
+            }
+
+            lock (_editorLifecycleLock)
+            {
+                if (_loadingEditors.Contains(entry.Id))
+                    continue;
+            }
+
+            // Never discard unsaved user edits
+            if (screen.GetUnsavedFiles().Count > 0 || screen.IsSavingUnsaved)
+                continue;
+
+            // Keep ParamEditor alive while ProjectileEditor or FaceGenEditor is still loaded
+            if (entry.Id == "param" && (ProjectileEditor != null || FaceGenEditor != null))
+                continue;
+
+            DateTime lastUsed;
+            lock (_editorLifecycleLock)
+            {
+                if (!_editorLastUsed.TryGetValue(entry.Id, out lastUsed))
+                {
+                    _editorLastUsed[entry.Id] = now;
+                    continue;
+                }
+            }
+
+            if (now - lastUsed < IdleUnloadTimeout)
+                continue;
+
+            if (UnloadEditor(entry.Id))
+            {
+                if (FocusedEditor == screen)
+                    FocusedEditor = null;
+                unloadedAny = true;
+            }
+        }
+
+        if (unloadedAny)
+        {
+            ReleaseUnusedSharedData();
+            GC.Collect(2, GCCollectionMode.Optimized, false);
+        }
+    }
+
+    private bool UnloadEditor(string id)
+    {
+        switch (id)
+        {
+            case "file":
+                FileBrowser = null;
+                return true;
+
+            case "map":
+                MapEditor?.ViewHandler?.DisposeViews();
+                MapEditor = null;
+                MapData?.Dispose();
+                MapData = null;
+                _mapDataTask = null;
+                return true;
+
+            case "model":
+                ModelEditor?.ViewHandler?.DisposeViews();
+                ModelEditor = null;
+                ModelData?.Dispose();
+                ModelData = null;
+                _modelDataTask = null;
+                return true;
+
+            case "tae":
+                TimeActEditor?.ViewHandler?.DisposeViews();
+                TimeActEditor = null;
+                TimeActData?.Dispose();
+                TimeActData = null;
+                _timeActDataTask = null;
+                return true;
+
+            case "param":
+                ParamEditor = null;
+                ParamData?.Dispose();
+                ParamData = null;
+                _paramDataTask = null;
+                return true;
+
+            case "projectile":
+                ProjectileEditor?.Dispose();
+                ProjectileEditor = null;
+                return true;
+
+            case "facegen":
+                FaceGenEditor?.Dispose();
+                FaceGenEditor = null;
+                return true;
+
+            case "text":
+                TextEditor = null;
+                TextData?.Dispose();
+                TextData = null;
+                _textDataTask = null;
+                return true;
+
+            case "gparam":
+                GparamEditor?.ViewHandler?.DisposeViews();
+                GparamEditor = null;
+                GparamData?.Dispose();
+                GparamData = null;
+                _gparamDataTask = null;
+                return true;
+
+            case "material":
+                MaterialEditor = null;
+                return true;
+
+            case "texture":
+                TextureViewer = null;
+                return true;
+
+            case "hkx":
+                HavokEditor = null;
+                if (BehaviorEditor == null || UsesHavokBehaviorEditor() == false)
+                {
+                    HavokData?.Dispose();
+                    HavokData = null;
+                    _havokDataTask = null;
+                }
+                return true;
+
+            case "fx":
+                FxEditor?.Dispose();
+                FxEditor = null;
+                FxData?.Dispose();
+                FxData = null;
+                _fxDataTask = null;
+                return true;
+
+            case "cutscene":
+                CutsceneEditor?.Dispose();
+                CutsceneEditor = null;
+                CutsceneData?.Dispose();
+                CutsceneData = null;
+                _cutsceneDataTask = null;
+                return true;
+
+            case "animation":
+                AnimationEditor?.Dispose();
+                AnimationEditor = null;
+                return true;
+
+            case "behavior":
+                BehaviorEditor?.Dispose();
+                BehaviorEditor = null;
+                BehaviorData?.Dispose();
+                BehaviorData = null;
+                _behaviorDataTask = null;
+                if (HavokEditor == null)
+                {
+                    HavokData?.Dispose();
+                    HavokData = null;
+                    _havokDataTask = null;
+                }
+                return true;
+
+            case "emevd":
+                EmevdEditor = null;
+                EmevdData?.Dispose();
+                EmevdData = null;
+                _emevdDataTask = null;
+                return true;
+
+            case "esd":
+                EsdEditor = null;
+                EsdData?.Dispose();
+                EsdData = null;
+                _esdDataTask = null;
+                return true;
+
+            case "lua":
+                LuaEditor?.Viewer?.Dispose();
+                LuaEditor = null;
+                LuaData?.Dispose();
+                LuaData = null;
+                _luaDataTask = null;
+                return true;
+
+            case "sound":
+                SoundEditor?.Dispose();
+                SoundEditor = null;
+                SoundData?.Dispose();
+                SoundData = null;
+                _soundDataTask = null;
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private void ReleaseUnusedSharedData()
+    {
+        bool needsMaterial =
+            MapEditor != null || ModelEditor != null || TimeActEditor != null ||
+            MaterialEditor != null || CutsceneEditor != null || AnimationEditor != null ||
+            ProjectileEditor != null || FaceGenEditor != null;
+
+        if (!needsMaterial && MaterialData != null)
+        {
+            MaterialData.Dispose();
+            MaterialData = null;
+            _materialDataTask = null;
+        }
+
+        bool needsTexture =
+            needsMaterial || TextureViewer != null || ParamEditor != null || FxEditor != null;
+
+        if (!needsTexture && TextureData != null)
+        {
+            TextureData.Dispose();
+            TextureData = null;
+            _textureDataTask = null;
+        }
+    }
+
+    #endregion
 
     #region Dispose
 

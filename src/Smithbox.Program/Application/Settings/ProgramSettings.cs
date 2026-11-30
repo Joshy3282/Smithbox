@@ -33,6 +33,7 @@ public sealed class ProgramSettings : ICfgSection
     // Preferences
     public bool System_Ignore_Read_Asserts = false;
     public bool System_Apply_DCX_Heuristic = false;
+    public bool System_Load_All_Editors_On_Startup = false;
 
     // Logger_
     public bool Logger_Enable_Action_Log = true;

@@ -79,9 +79,12 @@ public class ProjectEntry
     public void Update(float dt, EditorEntry activeEditor, string[] commands)
     {
         // Only the shown editor is drawn, as only the selected tab was when the editors were docked tabs
-        if (Handler != null && activeEditor != null)
+        if (Handler != null)
         {
-            activeEditor.Display(Handler, dt, commands);
+            if (activeEditor != null)
+                activeEditor.Display(Handler, dt, commands);
+
+            Handler.UpdateIdleUnload();
         }
 
         // Auto-Save

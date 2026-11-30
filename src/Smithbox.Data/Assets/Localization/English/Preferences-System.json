@@ -33,6 +33,14 @@
       "Text": "If a DCX's compression type can't be read, guess it with a heuristic."
     },
     {
+      "Key": "PREF_System_Load_All_Editors_On_Startup",
+      "Text": "Load All Editors on Startup"
+    },
+    {
+      "Key": "PREF_System_Load_All_Editors_On_Startup_TT",
+      "Text": "Load every enabled editor when a project opens instead of waiting until each editor is clicked. Idle editors still unload after 5 minutes of inactivity."
+    },
+    {
       "Key": "PREF_System_RenderingBackend",
       "Text": "Rendering Backend"
     },

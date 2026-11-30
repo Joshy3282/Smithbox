@@ -104,6 +104,25 @@ public class SystemPrefs
         };
     }
 
+    public static PreferenceItem System_Load_All_Editors_On_Startup()
+    {
+        return new PreferenceItem
+        {
+            OrderID = 5,
+            Category = PreferenceCategory.System,
+            Spacer = true,
+
+            Section = SectionCategory.General,
+
+            Title = "PREF_System_Load_All_Editors_On_Startup",
+            Description = "PREF_System_Load_All_Editors_On_Startup_TT",
+
+            Draw = () => {
+                ImGui.Checkbox("##inputValue", ref CFG.Current.Program.System_Load_All_Editors_On_Startup);
+            }
+        };
+    }
+
     #endregion
 
     #region Loggers

@@ -68,10 +68,12 @@ public static class EditorStub
                 }
                 else if (screen != null)
                 {
+                    handler.MarkEditorUsed(entry.Id);
                     screen.OnGUI(commands);
                 }
                 else
                 {
+                    handler.EnsureEditorLoaded(entry.Id);
                     GUI.Spacer();
                     ImGui.Text(LOC.Get("EDITOR_Editor_Is_Loading"));
                 }
