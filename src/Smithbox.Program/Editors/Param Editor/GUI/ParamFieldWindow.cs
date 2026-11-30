@@ -428,11 +428,23 @@ public class ParamFieldWindow
                 "PARAM_FieldWindow_VanillaCol_Hint");
 
             // Toggle: Display Auxiliary Columns
+            var prevShowAux = CFG.Current.ParamEditor.Param_ShowAuxColumn;
             GUI.DisplayToggleButton("auxColToggle", Icons.AddressBookO,
                 ref CFG.Current.ParamEditor.Param_ShowAuxColumn,
                 "PARAM_FieldWindow_AuxCol_Hidden",
                 "PARAM_FieldWindow_AuxCol_Visible",
                 "PARAM_FieldWindow_AuxCol_Hint");
+            if (CFG.Current.ParamEditor.Param_ShowAuxColumn != prevShowAux)
+            {
+                if (CFG.Current.ParamEditor.Param_ShowAuxColumn)
+                {
+                    Editor.Project.Handler.ParamData.TriggerLoadConvInstallsAuxBanks();
+                }
+                else
+                {
+                    Editor.Project.Handler.ParamData.UnloadConvInstallsAuxBanks();
+                }
+            }
 
             // Toggle: Display Field Layouts
             GUI.DisplayToggleButton("fieldLayoutToggle", Icons.Cubes,

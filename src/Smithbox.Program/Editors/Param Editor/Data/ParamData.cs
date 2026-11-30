@@ -366,7 +366,10 @@ public class ParamData : IDisposable
             default: break;
         }
 
-        _ = Task.Run(LoadConvInstallsAuxBanks);
+        if (CFG.Current.ParamEditor.Param_ShowAuxColumn)
+        {
+            TriggerLoadConvInstallsAuxBanks();
+        }
 
         return true;
     }
@@ -431,21 +434,86 @@ public class ParamData : IDisposable
         }
     }
 
+    private readonly HashSet<string> _convInstallsAuxBankNames = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isLoadingConvInstalls;
+
+    public void TriggerLoadConvInstallsAuxBanks()
+    {
+        if (_isLoadingConvInstalls)
+            return;
+
+        _ = Task.Run(LoadConvInstallsAuxBanks);
+    }
+
+    public void UnloadConvInstallsAuxBanks()
+    {
+        List<ParamBank> removed = new();
+        lock (AuxBanks)
+        {
+            foreach (var name in _convInstallsAuxBankNames)
+            {
+                if (AuxBanks.Remove(name, out var bank))
+                {
+                    removed.Add(bank);
+                }
+            }
+            _convInstallsAuxBankNames.Clear();
+        }
+
+        foreach (var bank in removed)
+        {
+            bank?.Dispose();
+        }
+
+        if (removed.Count > 0)
+        {
+            RequestFullDiffRefresh(true);
+        }
+    }
+
     private async Task LoadConvInstallsAuxBanks()
     {
-        string path = @"F:\convinstalls";
-        if (Directory.Exists(path))
-        {
-            var files = Directory.GetFiles(path, "regulation*.bin");
-            var targetFiles = files
-                .Select(f => new { Path = f, Name = Path.GetFileName(f) })
-                .Where(x => x.Name.StartsWith("regulation", StringComparison.OrdinalIgnoreCase) &&
-                            x.Name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) &&
-                            x.Name.Length > "regulation.bin".Length)
-                .ToList();
+        if (_isLoadingConvInstalls)
+            return;
 
-            var tasks = targetFiles.Select(file => SetupAuxBankFromFile(file.Path, file.Name));
-            await Task.WhenAll(tasks);
+        _isLoadingConvInstalls = true;
+        try
+        {
+            string path = @"F:\convinstalls";
+            if (Directory.Exists(path))
+            {
+                var files = Directory.GetFiles(path, "regulation*.bin");
+                var targetFiles = files
+                    .Select(f => new { Path = f, Name = Path.GetFileName(f) })
+                    .Where(x => x.Name.StartsWith("regulation", StringComparison.OrdinalIgnoreCase) &&
+                                x.Name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) &&
+                                x.Name.Length > "regulation.bin".Length)
+                    .ToList();
+
+                var tasks = targetFiles.Select(async file =>
+                {
+                    if (!CFG.Current.ParamEditor.Param_ShowAuxColumn)
+                        return;
+
+                    if (await SetupAuxBankFromFile(file.Path, file.Name))
+                    {
+                        lock (AuxBanks)
+                        {
+                            _convInstallsAuxBankNames.Add(file.Name);
+                        }
+                    }
+                });
+                await Task.WhenAll(tasks);
+
+                if (!CFG.Current.ParamEditor.Param_ShowAuxColumn)
+                {
+                    UnloadConvInstallsAuxBanks();
+                }
+            }
+        }
+        finally
+        {
+            _isLoadingConvInstalls = false;
         }
     }
 
