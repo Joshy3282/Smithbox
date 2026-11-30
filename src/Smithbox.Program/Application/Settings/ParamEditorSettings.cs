@@ -196,7 +196,7 @@ public sealed class ParamEditorSettings : ICfgSection
     public ParamRowCopyBehavior Param_RowCopyBehavior = ParamRowCopyBehavior.ID;
 
     public bool Param_ShowVanillaColumn = true;
-    public bool Param_ShowAuxColumn = true;
+    public bool Param_ShowAuxColumn = false;
 
     public bool Param_MassEdit_ShowAddButtons = true;
 

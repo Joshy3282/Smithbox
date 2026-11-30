@@ -468,6 +468,9 @@ public class ParamData : IDisposable
         if (removed.Count > 0)
         {
             RequestFullDiffRefresh(true);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
         }
     }
 
