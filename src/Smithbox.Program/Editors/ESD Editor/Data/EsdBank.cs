@@ -256,6 +256,145 @@ public class EsdContainer
     /// <summary>How the saved file compares with the game's copy, for the file list. A new, unsaved container is Added.</summary>
     public VanillaStatus VanillaStatus => IsNew ? VanillaStatus.Added : Bank.Project.VFS.FileStatus(Path);
 
+    private Dictionary<string, ESD> VanillaEsds;
+    private int VanillaEsdsRequested;
+    private int StatusCacheRevision = -1;
+    private readonly Dictionary<EsdFileWrapper, VanillaStatus> FileStatusCache = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(EsdFileWrapper File, long MachineId), VanillaStatus> MachineStatusCache = new();
+
+    public VanillaStatus FileStatus(EsdFileWrapper file)
+    {
+        if (file?.Esd == null)
+            return VanillaStatus.None;
+
+        if (!TryGetVanillaEsd(file, out var status, out var vanilla))
+            return VanillaStatus.None;
+
+        if (status != VanillaStatus.Modified || vanilla == null)
+            return status;
+
+        if (StatusCacheRevision != Revision)
+        {
+            FileStatusCache.Clear();
+            MachineStatusCache.Clear();
+            StatusCacheRevision = Revision;
+        }
+
+        if (FileStatusCache.TryGetValue(file, out var cached))
+            return cached;
+
+        var computed = EsdCompare.SameEsd(file.Esd, vanilla) ? VanillaStatus.Unchanged : VanillaStatus.Modified;
+        FileStatusCache[file] = computed;
+        return computed;
+    }
+
+    public VanillaStatus MachineStatus(EsdFileWrapper file, long machineId)
+    {
+        if (file?.Esd == null || !file.Esd.StateGroups.TryGetValue(machineId, out var machine))
+            return VanillaStatus.None;
+
+        if (!TryGetVanillaEsd(file, out var status, out var vanilla))
+            return VanillaStatus.None;
+
+        if (status == VanillaStatus.Added)
+            return VanillaStatus.Added;
+
+        if (status != VanillaStatus.Modified || vanilla == null)
+            return status;
+
+        if (StatusCacheRevision != Revision)
+        {
+            FileStatusCache.Clear();
+            MachineStatusCache.Clear();
+            StatusCacheRevision = Revision;
+        }
+
+        var key = (file, machineId);
+        if (MachineStatusCache.TryGetValue(key, out var cached))
+            return cached;
+
+        var computed = !vanilla.StateGroups.TryGetValue(machineId, out var vMachine) ? VanillaStatus.Added
+            : EsdCompare.SameMachine(machine, vMachine) ? VanillaStatus.Unchanged
+            : VanillaStatus.Modified;
+
+        MachineStatusCache[key] = computed;
+        return computed;
+    }
+
+    /// <summary>
+    /// Gets the game's <see cref="ESD"/> for <paramref name="file"/> and its <see cref="VanillaStatus"/>.
+    /// Returns false with <see cref="VanillaStatus.None"/> while the game's file is still being read.
+    /// </summary>
+    public bool TryGetVanillaEsd(EsdFileWrapper file, out VanillaStatus status, out ESD vanillaEsd)
+    {
+        vanillaEsd = null;
+        if (file == null)
+        {
+            status = VanillaStatus.None;
+            return true;
+        }
+
+        status = VanillaStatus;
+        if (status == VanillaStatus.Added)
+            return true;
+
+        if (status != VanillaStatus.Modified && !IsDirty)
+            return true;
+
+        var vanilla = Volatile.Read(ref VanillaEsds);
+        if (vanilla == null)
+        {
+            if (Interlocked.Exchange(ref VanillaEsdsRequested, 1) == 0)
+                Task.Run(ReadVanillaEsds);
+            status = VanillaStatus.None;
+            return false;
+        }
+
+        var key = IsBinder ? (file.EntryName ?? file.Name) : Name;
+        if (!vanilla.TryGetValue(key, out vanillaEsd))
+            status = VanillaStatus.Added;
+        else
+            status = VanillaStatus.Modified;
+
+        return true;
+    }
+
+    private void ReadVanillaEsds()
+    {
+        var esds = new Dictionary<string, ESD>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var data = Bank.Project.VFS.VanillaFS?.ReadFile(Path);
+            if (data != null)
+            {
+                if (IsBinder)
+                {
+                    var raw = DCX.Is(data.Value) ? DCX.Decompress(data.Value) : data.Value;
+                    using IBinder bnd = IsBnd4(raw) ? BND4.Read(raw) : BND3.Read(raw);
+                    foreach (var f in bnd.Files.Where(f => f.Name.EndsWith(".esd", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var entryName = System.IO.Path.GetFileName(f.Name);
+                        var wrapper = EsdFileWrapper.Read(this, System.IO.Path.GetFileNameWithoutExtension(entryName), entryName, f.Bytes);
+                        if (wrapper.Esd != null)
+                            esds.TryAdd(entryName, wrapper.Esd);
+                    }
+                }
+                else
+                {
+                    var wrapper = EsdFileWrapper.Read(this, Name, null, data.Value);
+                    if (wrapper.Esd != null)
+                        esds.TryAdd(Name, wrapper.Esd);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Smithbox.LogError(this, $"Failed to read the game's copy of {Path} for vanilla comparison", StudioCore.Logger.LogPriority.Low, e);
+        }
+
+        Volatile.Write(ref VanillaEsds, esds);
+    }
+
     /// <summary>A container made in the editor (a duplicated binder or loose ESD, a new binder): loaded, unsaved</summary>
     public static EsdContainer CreateNew(EsdBank bank, string path, string name, bool isBinder, EsdScriptKind kind,
         string templatePath, (string, string)? retarget, Func<EsdContainer, List<EsdFileWrapper>> files)

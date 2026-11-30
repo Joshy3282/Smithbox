@@ -33,6 +33,12 @@ public class EmevdBlockView
     private List<EmevdRow> Rows = new();
     private int[] LineRow = Array.Empty<int>();
 
+    // Vanilla instruction diff cache for the selected event
+    private EmevdFileWrapper DiffFile;
+    private EMEVD.Event DiffEvent;
+    private int DiffRevision = -1;
+    private SequenceDiffResult DiffResult;
+
     // Collapsed C-blocks, by their header instruction (instructions keep their identity through edits and undo); a
     // hidden line maps to the row of the header hiding it
     private readonly HashSet<EMEVD.Instruction> Collapsed = new(ReferenceEqualityComparer.Instance);
@@ -706,6 +712,9 @@ public class EmevdBlockView
                 Grey(drawList, armVtx);
         }
 
+        var diff = GetEventDiff(selection.SelectedFile, selection.SelectedEvent);
+        var scale = DPI.UIScale();
+
         for (var r = first; r <= last && r < Rows.Count; r++)
         {
             var rowVtx = drawList.VtxBuffer.Size;
@@ -762,6 +771,15 @@ public class EmevdBlockView
 
             DrawIndex(drawList, line, new Vector2(origin.X, top + padY));
             DrawBlock(drawList, line, new Vector2(x, top), new Vector2(blockX1, top + blockH), padY, row.IsElse || row.IsCase, row);
+
+            if (diff != null && line.Index >= 0 && line.Index < diff.ItemChanges.Length)
+            {
+                BlockDiffMarkers.DrawBar(drawList, diff.ItemChanges[line.Index], x, top, top + blockH, scale);
+                if (diff.DeletedBefore[line.Index])
+                    BlockDiffMarkers.DrawDeletedTriangle(drawList, x, top, scale);
+                if (line.Index == diff.ItemChanges.Length - 1 && diff.DeletedBefore[diff.ItemChanges.Length])
+                    BlockDiffMarkers.DrawDeletedTriangle(drawList, x, top + blockH, scale);
+            }
         }
 
         // Brackets for the jumps the C-blocks don't show, crossing the rows on screen
@@ -978,6 +996,7 @@ public class EmevdBlockView
         }
 
         Bubble(HatRow, origin.Y + 2f, hatH - 2f);
+
         for (var r = first; r <= last && r < Rows.Count; r++)
             Bubble(r, linesTop + tops[r], tops[r + 1] - tops[r] - RowGap);
 
@@ -1209,6 +1228,89 @@ public class EmevdBlockView
     private void DrawIndex(ImDrawListPtr drawList, EmevdLine line, Vector2 pos)
     {
         drawList.AddText(pos, ImGui.GetColorU32(ImGuiCol.TextDisabled), line.Index.ToString());
+    }
+
+    private SequenceDiffResult GetEventDiff(EmevdFileWrapper file, EMEVD.Event ev)
+    {
+        if (file == null || ev == null)
+            return null;
+
+        if (DiffFile == file && DiffEvent == ev && DiffRevision == file.Revision && DiffResult != null)
+            return DiffResult;
+
+        if (!file.TryGetVanillaEvent(ev, out var status, out var vanilla))
+            return null;
+
+        if (status == VanillaStatus.None || status == VanillaStatus.Unchanged)
+        {
+            DiffFile = file;
+            DiffEvent = ev;
+            DiffRevision = file.Revision;
+            DiffResult = null;
+            return null;
+        }
+
+        SequenceDiffResult result;
+        if (status == VanillaStatus.Added || vanilla == null)
+        {
+            result = SequenceDiffResult.AllAdded(ev.Instructions.Count);
+        }
+        else
+        {
+            var oldParams = GroupParamsByInstruction(vanilla);
+            var newParams = GroupParamsByInstruction(ev);
+            var oldItems = new (EMEVD.Instruction Instr, List<EMEVD.Parameter> Params)[vanilla.Instructions.Count];
+            for (int i = 0; i < vanilla.Instructions.Count; i++)
+            {
+                oldParams.TryGetValue(i, out var p);
+                oldItems[i] = (vanilla.Instructions[i], p);
+            }
+            var newItems = new (EMEVD.Instruction Instr, List<EMEVD.Parameter> Params)[ev.Instructions.Count];
+            for (int i = 0; i < ev.Instructions.Count; i++)
+            {
+                newParams.TryGetValue(i, out var p);
+                newItems[i] = (ev.Instructions[i], p);
+            }
+
+            result = SequenceDiffResult.Compute(oldItems, newItems, static (a, b) =>
+                EmevdCompare.SameInstruction(a.Instr, b.Instr) && SameParamList(a.Params, b.Params));
+        }
+
+        DiffFile = file;
+        DiffEvent = ev;
+        DiffRevision = file.Revision;
+        DiffResult = result;
+        return result;
+    }
+
+    private static Dictionary<long, List<EMEVD.Parameter>> GroupParamsByInstruction(EMEVD.Event ev)
+    {
+        var map = new Dictionary<long, List<EMEVD.Parameter>>();
+        foreach (var p in ev.Parameters)
+        {
+            if (!map.TryGetValue(p.InstructionIndex, out var list))
+            {
+                list = new List<EMEVD.Parameter>();
+                map[p.InstructionIndex] = list;
+            }
+            list.Add(p);
+        }
+        return map;
+    }
+
+    private static bool SameParamList(List<EMEVD.Parameter> a, List<EMEVD.Parameter> b)
+    {
+        if (a == null && b == null) return true;
+        if (a == null || b == null || a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            var x = a[i];
+            var y = b[i];
+            if (x.TargetStartByte != y.TargetStartByte || x.SourceStartByte != y.SourceStartByte ||
+                x.ByteCount != y.ByteCount || x.UnkID != y.UnkID)
+                return false;
+        }
+        return true;
     }
 
     /// <param name="isElse">The line is a C-block's else jump: drawn as "Else", without its args</param>

@@ -47,24 +47,45 @@ public class EmevdFileWrapper
     /// </summary>
     public VanillaStatus EventStatus(EMEVD.Event ev)
     {
+        TryGetVanillaEvent(ev, out var status, out _);
+        return status;
+    }
+
+    /// <summary>
+    /// Gets the game's event with the same ID as <paramref name="ev"/> and its <see cref="VanillaStatus"/>.
+    /// Returns false with <see cref="VanillaStatus.None"/> while the game's file is still being read.
+    /// </summary>
+    public bool TryGetVanillaEvent(EMEVD.Event ev, out VanillaStatus status, out EMEVD.Event original)
+    {
+        original = null;
         if (ev == null)
-            return VanillaStatus.None;
+        {
+            status = VanillaStatus.None;
+            return true;
+        }
 
         var file = VanillaStatus;
 
         if (file == VanillaStatus.Added)
-            return VanillaStatus.Added;
+        {
+            status = VanillaStatus.Added;
+            return true;
+        }
 
         // Neither saved nor unsaved changes: nothing can differ
         if (file != VanillaStatus.Modified && !IsDirty)
-            return file;
+        {
+            status = file;
+            return true;
+        }
 
         var vanilla = Volatile.Read(ref VanillaEvents);
         if (vanilla == null)
         {
             if (Interlocked.Exchange(ref VanillaEventsRequested, 1) == 0)
                 Task.Run(ReadVanillaEvents);
-            return VanillaStatus.None;
+            status = VanillaStatus.None;
+            return false;
         }
 
         if (EventStatusRevision != Revision)
@@ -73,15 +94,20 @@ public class EmevdFileWrapper
             EventStatusRevision = Revision;
         }
 
-        if (EventStatusCache.TryGetValue(ev, out var cached))
-            return cached;
+        if (!vanilla.TryGetValue(ev.ID, out original))
+        {
+            EventStatusCache[ev] = VanillaStatus.Added;
+            status = VanillaStatus.Added;
+            return true;
+        }
 
-        var status = !vanilla.TryGetValue(ev.ID, out var original) ? VanillaStatus.Added
-            : EmevdCompare.SameEvent(ev, original) ? VanillaStatus.Unchanged
-            : VanillaStatus.Modified;
+        if (!EventStatusCache.TryGetValue(ev, out status))
+        {
+            status = EmevdCompare.SameEvent(ev, original) ? VanillaStatus.Unchanged : VanillaStatus.Modified;
+            EventStatusCache[ev] = status;
+        }
 
-        EventStatusCache[ev] = status;
-        return status;
+        return true;
     }
 
     private void ReadVanillaEvents()

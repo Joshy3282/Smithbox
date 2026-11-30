@@ -58,13 +58,16 @@ public class EsdFileList
     }
 
     /// <summary>An alias after a list item's name, in the alias colour</summary>
-    private static void AliasText(string alias)
+    private static void AliasText(string alias, VanillaStatus status = VanillaStatus.None)
     {
         if (!CFG.Current.EsdEditor.EsdEditor_File_List_Display_Aliases || string.IsNullOrEmpty(alias))
             return;
 
         ImGui.SameLine();
-        ImGui.TextColored(UI.Current.ImGui_AliasName_Text, alias);
+        if (VanillaMarkers.Enabled() && VanillaMarkers.Colour(status) is { } colour)
+            ImGui.TextColored(colour, alias);
+        else
+            ImGui.TextDisabled(alias);
     }
 
     public void Draw()
@@ -447,8 +450,13 @@ public class EsdFileList
                     continue;
 
                 var selected = selection.SelectedFile == file;
+                var fileStatus = container.FileStatus(file);
+                var coloured = VanillaMarkers.PushColour(fileStatus);
                 if (ImGui.Selectable($"{file.Name}##esdFile_{container.Path}_{file.EntryName}", selected))
                     selection.SelectFile(file);
+                VanillaMarkers.PopColour(coloured);
+                if (ImGui.IsItemHovered())
+                    VanillaMarkers.Tooltip(fileStatus);
                 Rows.Add((container, file));
 
                 if (ImGui.BeginPopupContextItem($"##esdFileMenu_{container.Path}_{file.EntryName}"))
@@ -459,7 +467,7 @@ public class EsdFileList
                 }
 
                 Scroll(selected);
-                AliasText(Aliases?.FileAlias(file));
+                AliasText(Aliases?.FileAlias(file), fileStatus);
 
                 if (file.LoadError != null)
                 {

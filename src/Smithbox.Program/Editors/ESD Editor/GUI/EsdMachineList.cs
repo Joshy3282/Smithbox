@@ -130,8 +130,11 @@ public class EsdMachineList
                 var machine = file.Esd.StateGroups[id];
                 var selected = selection.SelectedMachine == id;
 
+                var status = file.Container.MachineStatus(file, id);
+                var coloured = VanillaMarkers.PushColour(status);
                 if (ImGui.Selectable($"{EsdLayout.MachineLabel(id)}##esdMachine_{id}", selected))
                     selection.SelectMachine(id);
+                VanillaMarkers.PopColour(coloured);
 
                 var name = EsdFormat.MachineName(file, id);
                 var eddName = EddName(file, id);
@@ -142,6 +145,8 @@ public class EsdMachineList
                     // A translated or renamed machine: its original .edd name too
                     if (!string.IsNullOrEmpty(eddName) && eddName != name)
                         tip += "\n" + LOC.Get("ESD_Alias_Edd_Name", eddName);
+                    if (status is VanillaStatus.Added or VanillaStatus.Modified)
+                        tip += "\n" + VanillaMarkers.TooltipText(status);
                     GUI.Tooltip(tip);
                 }
 
@@ -157,7 +162,10 @@ public class EsdMachineList
 
                 if (name.Length > 0 && CFG.Current.EsdEditor.EsdEditor_Machine_List_Display_Aliases)
                 {
-                    ImGui.TextColored(UI.Current.ImGui_AliasName_Text, name);
+                    if (VanillaMarkers.Enabled() && VanillaMarkers.Colour(status) is { } diffColour)
+                        ImGui.TextColored(diffColour, name);
+                    else
+                        ImGui.TextDisabled(name);
                     ImGui.SameLine();
                 }
 

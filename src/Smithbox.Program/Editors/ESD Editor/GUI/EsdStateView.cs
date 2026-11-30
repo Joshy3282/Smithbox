@@ -33,6 +33,14 @@ public class EsdStateView
     private List<EsdProblem> Problems = new();
     private HashSet<object> ProblemItems = new(ReferenceEqualityComparer.Instance);
 
+    // Vanilla diff cache for the current machine's rows
+    private EsdFileWrapper DiffFile;
+    private long? DiffMachine;
+    private int DiffRevision = -1;
+    private bool DiffCodeView;
+    private bool DiffComputed;
+    private DiffChangeKind[] DiffRowChanges;
+
     /// <summary>A chip a click can edit: a literal of an expression, or a transition's target</summary>
     private class ChipHit
     {
@@ -576,6 +584,9 @@ public class EsdStateView
                 Grey(drawList, armVtx);
         }
 
+        var diffChanges = GetRowDiffs();
+        var scale = DPI.UIScale();
+
         for (var r = first; r <= last && r < Rows.Count; r++)
         {
             var row = Rows[r];
@@ -609,6 +620,9 @@ public class EsdStateView
                     drawList.AddRectFilled(min, footMax, ImGui.GetColorU32(ConditionColor(row)), 4f, ImDrawFlags.RoundCornersBottom);
                     break;
             }
+
+            if (diffChanges != null && r < diffChanges.Length && diffChanges[r] != DiffChangeKind.Unchanged)
+                BlockDiffMarkers.DrawBar(drawList, diffChanges[r], min.X, min.Y, max.Y, scale);
 
             if (IsDimmed(r))
                 Grey(drawList, rowVtx);
@@ -1795,5 +1809,181 @@ public class EsdStateView
         if (draw)
             drawList.AddText(new Vector2(x, y), ImGui.GetColorU32(new Vector4(1, 1, 1, 1)), text);
         return x + ImGui.CalcTextSize(text).X;
+    }
+
+    private DiffChangeKind[] GetRowDiffs()
+    {
+        var file = CachedFile;
+        var machineId = CachedMachine;
+        if (file == null || machineId == null)
+            return null;
+
+        if (DiffComputed && DiffFile == file && DiffMachine == machineId &&
+            DiffRevision == CachedRevision && DiffCodeView == CachedCodeView)
+        {
+            return DiffRowChanges;
+        }
+
+        if (!file.Container.TryGetVanillaEsd(file, out var status, out var vanillaEsd))
+            return null;
+
+        DiffFile = file;
+        DiffMachine = machineId;
+        DiffRevision = CachedRevision;
+        DiffCodeView = CachedCodeView;
+        DiffComputed = true;
+
+        if (status == VanillaStatus.None || status == VanillaStatus.Unchanged)
+        {
+            DiffRowChanges = null;
+            return null;
+        }
+
+        var changes = new DiffChangeKind[Rows.Count];
+
+        if (status == VanillaStatus.Added || vanillaEsd == null ||
+            !vanillaEsd.StateGroups.TryGetValue(machineId.Value, out var vanillaMachine))
+        {
+            for (int r = 0; r < Rows.Count; r++)
+            {
+                if (Rows[r].Kind is EsdRowKind.State or EsdRowKind.Command or EsdRowKind.Condition)
+                    changes[r] = DiffChangeKind.Added;
+            }
+            DiffRowChanges = changes;
+            return changes;
+        }
+
+        var stateDiffs = new Dictionary<long, (ESD.State Vanilla, SequenceDiffResult Entry, SequenceDiffResult While, SequenceDiffResult Exit)>();
+        var condListDiffs = new Dictionary<List<ESD.Condition>, SequenceDiffResult>(ReferenceEqualityComparer.Instance);
+        var condPairs = new Dictionary<ESD.Condition, ESD.Condition>(ReferenceEqualityComparer.Instance);
+        var passCmdDiffs = new Dictionary<ESD.Condition, SequenceDiffResult>(ReferenceEqualityComparer.Instance);
+
+        void EnsureStateComputed(long stateId, ESD.State currentState)
+        {
+            if (stateDiffs.ContainsKey(stateId))
+                return;
+
+            if (!vanillaMachine.TryGetValue(stateId, out var vState))
+            {
+                stateDiffs[stateId] = default;
+                return;
+            }
+
+            if (EsdCompare.SameState(currentState, vState))
+            {
+                stateDiffs[stateId] = (vState, null, null, null);
+                return;
+            }
+
+            var entry = SequenceDiffResult.Compute(vState.EntryCommands, currentState.EntryCommands, static (a, b) => EsdCompare.SameCommand(a, b));
+            var @while = SequenceDiffResult.Compute(vState.WhileCommands, currentState.WhileCommands, static (a, b) => EsdCompare.SameCommand(a, b));
+            var exit = SequenceDiffResult.Compute(vState.ExitCommands, currentState.ExitCommands, static (a, b) => EsdCompare.SameCommand(a, b));
+            stateDiffs[stateId] = (vState, entry, @while, exit);
+
+            DiffConditionLists(vState.Conditions, currentState.Conditions);
+        }
+
+        void DiffConditionLists(List<ESD.Condition> vList, List<ESD.Condition> cList)
+        {
+            if (condListDiffs.ContainsKey(cList))
+                return;
+
+            var diff = SequenceDiffResult.Compute(vList, cList, static (a, b) => EsdCompare.SameCondition(a, b));
+            condListDiffs[cList] = diff;
+
+            // Pair modified conditions in order so nested PassCommands and Subconditions can be diffed
+            int vi = 0;
+            for (int ci = 0; ci < cList.Count; ci++)
+            {
+                if (diff.ItemChanges[ci] == DiffChangeKind.Unchanged)
+                {
+                    while (vi < vList.Count && !EsdCompare.SameCondition(vList[vi], cList[ci]))
+                        vi++;
+                    if (vi < vList.Count)
+                        vi++;
+                }
+                else if (diff.ItemChanges[ci] == DiffChangeKind.Modified && vi < vList.Count)
+                {
+                    var vCond = vList[vi];
+                    var cCond = cList[ci];
+                    condPairs[cCond] = vCond;
+                    passCmdDiffs[cCond] = SequenceDiffResult.Compute(vCond.PassCommands, cCond.PassCommands, static (a, b) => EsdCompare.SameCommand(a, b));
+                    DiffConditionLists(vCond.Subconditions, cCond.Subconditions);
+                    vi++;
+                }
+            }
+        }
+
+        for (int r = 0; r < Rows.Count; r++)
+        {
+            var row = Rows[r];
+            if (row.Kind == EsdRowKind.State && row.State != null)
+            {
+                EnsureStateComputed(row.StateId, row.State);
+                var info = stateDiffs[row.StateId];
+                if (info.Vanilla == null)
+                    changes[r] = DiffChangeKind.Added;
+                else if (!EsdCompare.SameState(row.State, info.Vanilla))
+                    changes[r] = DiffChangeKind.Modified;
+            }
+            else if (row.Kind == EsdRowKind.Condition && row.State != null)
+            {
+                EnsureStateComputed(row.StateId, row.State);
+                var info = stateDiffs[row.StateId];
+                if (info.Vanilla == null)
+                {
+                    changes[r] = DiffChangeKind.Added;
+                }
+                else if (row.ParentList != null && condListDiffs.TryGetValue(row.ParentList, out var cDiff) &&
+                         row.Index >= 0 && row.Index < cDiff.ItemChanges.Length)
+                {
+                    changes[r] = cDiff.ItemChanges[row.Index];
+                }
+                else if (!EsdCompare.SameState(row.State, info.Vanilla))
+                {
+                    changes[r] = DiffChangeKind.Added;
+                }
+            }
+            else if (row.Kind == EsdRowKind.Command && row.State != null)
+            {
+                EnsureStateComputed(row.StateId, row.State);
+                var info = stateDiffs[row.StateId];
+                if (info.Vanilla == null)
+                {
+                    changes[r] = DiffChangeKind.Added;
+                    continue;
+                }
+
+                SequenceDiffResult cmdDiff = row.List switch
+                {
+                    EsdCommandList.Entry => info.Entry,
+                    EsdCommandList.While => info.While,
+                    EsdCommandList.Exit => info.Exit,
+                    EsdCommandList.Pass when row.Condition != null && passCmdDiffs.TryGetValue(row.Condition, out var pDiff) => pDiff,
+                    _ => null
+                };
+
+                if (cmdDiff != null && row.Index >= 0 && row.Index < cmdDiff.ItemChanges.Length)
+                    changes[r] = cmdDiff.ItemChanges[row.Index];
+                else if (row.List == EsdCommandList.Pass && row.Condition != null && !condPairs.ContainsKey(row.Condition) &&
+                         !EsdCompare.SameState(row.State, info.Vanilla))
+                {
+                    // Pass command inside a newly added condition
+                    if (row.ParentList != null && condListDiffs.TryGetValue(row.ParentList, out var pCondDiff))
+                    {
+                        var idx = row.ParentList.IndexOf(row.Condition);
+                        if (idx >= 0 && idx < pCondDiff.ItemChanges.Length && pCondDiff.ItemChanges[idx] == DiffChangeKind.Added)
+                            changes[r] = DiffChangeKind.Added;
+                    }
+                    else
+                    {
+                        changes[r] = DiffChangeKind.Added;
+                    }
+                }
+            }
+        }
+
+        DiffRowChanges = changes;
+        return changes;
     }
 }
