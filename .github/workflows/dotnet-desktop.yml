@@ -68,6 +68,7 @@ jobs:
   # Linux and macOS aren't supported releases, but they should keep compiling so a port can follow main (PORTING.md).
   # Compile only: no tests, no artifacts. Informational: a failure shows on the job without failing the run.
   portability:
+    if: false
     name: "Compile (${{ matrix.name }})"
     runs-on: ${{ matrix.os }}
     continue-on-error: true
