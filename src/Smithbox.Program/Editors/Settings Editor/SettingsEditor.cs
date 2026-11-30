@@ -30,30 +30,39 @@ public class SettingsEditor
         {
             DisplayMenuBar();
 
-            dockspaceId = ImGui.GetID("DockSpace_SettingsEditor_v4");
+            dockspaceId = ImGui.GetID("DockSpace_SettingsEditor_v5");
 
-            BuildDefaultLayout(dockspaceId);
+            var builtLayout = BuildDefaultLayout(dockspaceId);
 
             ImGui.DockSpace(dockspaceId, Vector2.Zero, ImGuiDockNodeFlags.None, ref GUI.DockGroup_SettingsEditor);
-        }
 
-        ImGui.End();
+            ImGui.End();
 
-        if (dockspaceId == 0)
+            if (dockspaceId == 0)
+                return;
+
+            // Preferences
+            if (BeginPane(LOC.Get("PREF_Window_Preferences"), PreferencesWindowId, dockspaceId))
+            {
+                Smithbox.Instance.PreferencesMenu.DrawContents();
+            }
+
+            ImGui.End();
+
+            // Shortcuts
+            if (BeginPane(LOC.Get("INPUT_Window_Shortcuts"), ShortcutsWindowId, dockspaceId))
+            {
+                Smithbox.Instance.KeybindsMenu.DrawContents();
+            }
+
+            ImGui.End();
+
+            if (builtLayout)
+            {
+                ImGui.SetWindowFocus($"{LOC.Get("PREF_Window_Preferences")}{PreferencesWindowId}");
+            }
+
             return;
-
-        // Preferences
-        if (BeginPane(LOC.Get("PREF_Window_Preferences"), PreferencesWindowId, dockspaceId))
-        {
-            Smithbox.Instance.PreferencesMenu.DrawContents();
-        }
-
-        ImGui.End();
-
-        // Shortcuts
-        if (BeginPane(LOC.Get("INPUT_Window_Shortcuts"), ShortcutsWindowId, dockspaceId))
-        {
-            Smithbox.Instance.KeybindsMenu.DrawContents();
         }
 
         ImGui.End();
@@ -133,10 +142,10 @@ public class SettingsEditor
     /// Splits the dockspace into Preferences | Shortcuts the first time it is shown. Once the layout exists
     /// (built here, or as the user rearranged it and imgui.ini kept it) it is left alone.
     /// </summary>
-    private static unsafe void BuildDefaultLayout(uint dockspaceId)
+    private static unsafe bool BuildDefaultLayout(uint dockspaceId)
     {
         if (ImGuiP.DockBuilderGetNode(dockspaceId).Handle != null)
-            return;
+            return false;
 
         ImGuiP.DockBuilderAddNode(dockspaceId, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
         ImGuiP.DockBuilderSetNodeSize(dockspaceId, ImGui.GetContentRegionAvail());
@@ -145,6 +154,7 @@ public class SettingsEditor
         ImGuiP.DockBuilderDockWindow(ShortcutsWindowId, dockspaceId);
 
         ImGuiP.DockBuilderFinish(dockspaceId);
+        return true;
     }
 
     /// <summary>
