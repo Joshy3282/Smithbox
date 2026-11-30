@@ -249,23 +249,45 @@ public class LuaContainer
     /// </summary>
     public VanillaStatus ScriptStatus(LuaScript script)
     {
-        var binder = VanillaStatus;
+        TryGetVanillaBytes(script, out var status, out _);
+        return status;
+    }
 
-        if (binder != VanillaStatus.Modified)
-            return binder;
+    /// <summary>
+    /// Gets the game's bytes for <paramref name="script"/> and its <see cref="VanillaStatus"/>.
+    /// Returns false with <see cref="VanillaStatus.None"/> while the game's binder is still being read.
+    /// </summary>
+    public bool TryGetVanillaBytes(LuaScript script, out VanillaStatus status, out byte[] vanillaBytes)
+    {
+        vanillaBytes = null;
+        status = VanillaStatus;
+
+        if (status == VanillaStatus.Unchanged)
+        {
+            vanillaBytes = script.SavedBytes;
+            return true;
+        }
+
+        if (status != VanillaStatus.Modified)
+            return true;
 
         var entries = Volatile.Read(ref VanillaEntries);
         if (entries == null)
         {
             if (Interlocked.Exchange(ref VanillaEntriesRequested, 1) == 0)
                 Task.Run(ReadVanillaEntries);
-            return VanillaStatus.None;
+            status = VanillaStatus.None;
+            return false;
         }
 
-        if (!entries.TryGetValue(script.EntryName, out var vanilla))
-            return VanillaStatus.Added;
+        if (!entries.TryGetValue(script.EntryName, out vanillaBytes))
+        {
+            status = VanillaStatus.Added;
+            return true;
+        }
 
-        return script.SavedBytes.AsSpan().SequenceEqual(vanilla) ? VanillaStatus.Unchanged : VanillaStatus.Modified;
+        status = script.SavedBytes.AsSpan().SequenceEqual(vanillaBytes) ? VanillaStatus.Unchanged : VanillaStatus.Modified;
+        return true;
     }
 
     private void ReadVanillaEntries()

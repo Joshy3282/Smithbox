@@ -1,4 +1,5 @@
 using Hexa.NET.ImGui;
+using StudioCore.Editors.Common;
 using System.Numerics;
 
 namespace StudioCore.Editors.LuaEditor;
@@ -28,6 +29,15 @@ public class LuaScriptView
     private LuaScript CachedScript;
     private int CachedRevision = -1;
     private List<List<Span>> Lines = new();
+
+    // Vanilla line-diff cache (computed in the background so UI frames never stall)
+    private LuaScript DiffScript;
+    private int DiffRevision = -1;
+    private byte[] DiffSavedBytes;
+    private bool DiffReadableNames;
+    private bool DiffRequested;
+    private LuaLineDiffResult DiffResult;
+    private readonly object DiffLock = new();
 
     private readonly record struct Span(string Text, LuaTokenKind Kind, bool IsMethod, bool IsConstant);
 
@@ -191,7 +201,12 @@ public class LuaScriptView
             PendingJump = null;
         }
 
-        var numberWidth = ImGui.CalcTextSize(Lines.Count.ToString()).X + 12 * DPI.UIScale();
+        var diff = GetDiff(script);
+        var showNumbers = CFG.Current.LuaEditor.LuaEditor_Show_Line_Numbers;
+        var gutterBarReserve = 8f * DPI.UIScale();
+        var numberWidth = showNumbers
+            ? ImGui.GetStyle().WindowPadding.X + ImGui.CalcTextSize(Lines.Count.ToString()).X + 14 * DPI.UIScale()
+            : 0f;
         var drawList = ImGui.GetWindowDrawList();
         var ctrl = ImGui.GetIO().KeyCtrl;
 
@@ -211,13 +226,20 @@ public class LuaScriptView
                         ImGui.GetColorU32(ImGuiCol.FrameBg));
                 }
 
-                if (CFG.Current.LuaEditor.LuaEditor_Show_Line_Numbers)
+                if (showNumbers)
                 {
                     ImGui.TextDisabled(lineNumber.ToString());
                     if (ImGui.IsItemClicked())
                         CurrentLine = lineNumber;
                     ImGui.SameLine(numberWidth);
                 }
+                else
+                {
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + gutterBarReserve);
+                }
+
+                if (diff != null)
+                    DrawLineDiffMarker(drawList, diff, l, Lines.Count, ImGui.GetCursorScreenPos().X, start.Y, lineHeight);
 
                 var spans = Lines[l];
                 if (spans.Count == 0)
@@ -322,6 +344,150 @@ public class LuaScriptView
         }
         Emit(text.Length, LuaTokenKind.Symbol, false, false);
         Lines.Add(line);
+    }
+
+    private static readonly Vector4 DiffModifiedColor = new(0.28f, 0.56f, 0.92f, 0.95f);
+    private static readonly Vector4 DiffAddedColor = new(0.32f, 0.72f, 0.38f, 0.95f);
+    private static readonly Vector4 DiffDeletedColor = new(0.85f, 0.30f, 0.30f, 0.95f);
+
+    private LuaLineDiffResult GetDiff(LuaScript script)
+    {
+        var readableNames = CFG.Current.LuaEditor.LuaEditor_Readable_Names;
+        var savedBytes = script.SavedBytes;
+
+        lock (DiffLock)
+        {
+            if (DiffScript != script || DiffRevision != script.Revision ||
+                !ReferenceEquals(DiffSavedBytes, savedBytes) || DiffReadableNames != readableNames)
+            {
+                DiffScript = script;
+                DiffRevision = script.Revision;
+                DiffSavedBytes = savedBytes;
+                DiffReadableNames = readableNames;
+                DiffRequested = false;
+                DiffResult = null;
+            }
+
+            if (DiffResult != null)
+                return DiffResult;
+
+            if (DiffRequested)
+                return null;
+        }
+
+        if (!script.Container.TryGetVanillaBytes(script, out var status, out var vanillaBytes))
+            return null;
+
+        if (status == VanillaStatus.None || (status == VanillaStatus.Unchanged && !script.IsDirty))
+        {
+            lock (DiffLock)
+            {
+                if (DiffScript == script && DiffRevision == script.Revision)
+                    DiffRequested = true;
+            }
+            return null;
+        }
+
+        if (status == VanillaStatus.Added || vanillaBytes == null)
+        {
+            var added = LuaLineDiffResult.AllAdded(Lines.Count);
+            lock (DiffLock)
+            {
+                if (DiffScript == script && DiffRevision == script.Revision)
+                {
+                    DiffResult = added;
+                    DiffRequested = true;
+                }
+            }
+            return added;
+        }
+
+        var currentText = script.Text;
+        var revision = script.Revision;
+
+        lock (DiffLock)
+        {
+            if (DiffRequested)
+                return DiffResult;
+            DiffRequested = true;
+        }
+
+        Task.Run(() =>
+        {
+            try
+            {
+                var vanillaText = LuaDecompile.ToText(vanillaBytes, readableNames);
+                var computed = LuaLineDiffResult.Compute(vanillaText, currentText);
+                lock (DiffLock)
+                {
+                    if (DiffScript == script && DiffRevision == revision &&
+                        ReferenceEquals(DiffSavedBytes, savedBytes) && DiffReadableNames == readableNames)
+                    {
+                        DiffResult = computed;
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore decompile errors for vanilla comparison; no diff markers will be shown
+            }
+        });
+
+        return null;
+    }
+
+    private static void DrawLineDiffMarker(
+        ImDrawListPtr drawList,
+        LuaLineDiffResult diff,
+        int lineIndex,
+        int lineCount,
+        float textStartX,
+        float lineY,
+        float lineHeight)
+    {
+        var scale = DPI.UIScale();
+        var barX2 = textStartX - 4f * scale;
+        var barX1 = barX2 - 3f * scale;
+
+        if (lineIndex < diff.LineChanges.Length)
+        {
+            var change = diff.LineChanges[lineIndex];
+            if (change != LuaLineChangeKind.Unchanged)
+            {
+                var color = change == LuaLineChangeKind.Added ? DiffAddedColor : DiffModifiedColor;
+                drawList.AddRectFilled(
+                    new Vector2(barX1, lineY),
+                    new Vector2(barX2, lineY + lineHeight),
+                    ImGui.GetColorU32(color),
+                    1f * scale);
+
+                if (ImGui.IsMouseHoveringRect(new Vector2(barX1 - 2f * scale, lineY), new Vector2(barX2 + 2f * scale, lineY + lineHeight)))
+                    ImGui.SetTooltip(change == LuaLineChangeKind.Added ? "Added (differs from vanilla)" : "Modified (differs from vanilla)");
+            }
+        }
+
+        if (lineIndex < diff.DeletedBefore.Length && diff.DeletedBefore[lineIndex])
+        {
+            DrawDeletedTriangle(drawList, barX1, barX2, lineY, scale);
+        }
+
+        if (lineIndex == lineCount - 1 && lineCount < diff.DeletedBefore.Length && diff.DeletedBefore[lineCount])
+        {
+            DrawDeletedTriangle(drawList, barX1, barX2, lineY + lineHeight, scale);
+        }
+    }
+
+    private static void DrawDeletedTriangle(ImDrawListPtr drawList, float barX1, float barX2, float y, float scale)
+    {
+        var triHalfH = 3.5f * scale;
+        drawList.AddTriangleFilled(
+            new Vector2(barX1, y - triHalfH),
+            new Vector2(barX1, y + triHalfH),
+            new Vector2(barX2 + 2f * scale, y),
+            ImGui.GetColorU32(DiffDeletedColor));
+
+        if (ImGui.IsMouseHoveringRect(new Vector2(barX1 - 2f * scale, y - triHalfH), new Vector2(barX2 + 3f * scale, y + triHalfH)))
+            ImGui.SetTooltip("Vanilla lines deleted here");
     }
 
     // As the situation reads them: ROLE_TYPE_Torimaki and INTERUPT_FindAttack are constants too, not only GOAL_…
