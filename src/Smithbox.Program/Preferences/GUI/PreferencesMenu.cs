@@ -239,7 +239,7 @@ public class PreferencesMenu
 
     private static void BeginPrefChild(string id)
     {
-        var pad = 8.0f * DPI.UIScale();
+        var pad = 6.0f * DPI.UIScale();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(pad, pad));
         ImGui.BeginChild(id, System.Numerics.Vector2.Zero, ImGuiChildFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();
@@ -304,7 +304,9 @@ public class PreferencesMenu
             .Where(s => string.IsNullOrWhiteSpace(searchFilter) ||
                         LOC.Get(s.Title).Contains(searchFilter, StringComparison.OrdinalIgnoreCase) ||
                         (!string.IsNullOrEmpty(s.Description) &&
-                         LOC.Get(s.Description).Contains(searchFilter, StringComparison.OrdinalIgnoreCase)))
+                         LOC.Get(s.Description).Contains(searchFilter, StringComparison.OrdinalIgnoreCase)) ||
+                        (!string.IsNullOrEmpty(s.SearchText) &&
+                         s.SearchText.Contains(searchFilter, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(s => s.OrderID)
             .ToList();
 
@@ -312,74 +314,68 @@ public class PreferencesMenu
         if (filteredSettings.Count == 0)
             return;
 
-        // Auto-expand sections if a search filter is active
-        bool sectionOpen = string.IsNullOrWhiteSpace(searchFilter)
-            ? ImGui.CollapsingHeader(
-                $"{LOC.Get(sectionGroup.Key.GetDisplayName())}##{sectionGroup.Key}", ImGuiTreeNodeFlags.DefaultOpen)
-            : ImGui.CollapsingHeader(
-                $"{LOC.Get(sectionGroup.Key.GetDisplayName())}##{sectionGroup.Key}", ImGuiTreeNodeFlags.DefaultOpen);
+        // Keep preference sections visible like the Project Overview. The search narrows the list, while fixed
+        // section headers provide context without hiding settings behind collapsible rows.
+        ImGui.SeparatorText($"{LOC.Get(sectionGroup.Key.GetDisplayName())}##{sectionGroup.Key}");
 
-        if (sectionOpen)
+        foreach (var setting in filteredSettings)
         {
-            foreach (var setting in filteredSettings)
+            // If set to anything, check
+            if (!setting.DisplayRestrictions.Any(e => e == ProjectType.Undefined))
             {
-                // If set to anything, check
-                if (!setting.DisplayRestrictions.Any(e => e == ProjectType.Undefined))
+                var projectType = Smithbox.Orchestrator.SelectedProject;
+
+                if (projectType != null)
                 {
-                    var projectType = Smithbox.Orchestrator.SelectedProject;
+                    var display = false;
 
-                    if (projectType != null)
+                    foreach (var projType in setting.DisplayRestrictions)
                     {
-                        var display = false;
-
-                        foreach (var projType in setting.DisplayRestrictions)
+                        if (projType == projectType.Descriptor.ProjectType)
                         {
-                            if (projType == projectType.Descriptor.ProjectType)
-                            {
-                                display = true;
-                            }
-                        }
-
-                        if (!display)
-                        {
-                            continue;
+                            display = true;
                         }
                     }
+
+                    if (!display)
+                    {
+                        continue;
+                    }
                 }
-
-                var displayName = LOC.Get(setting.Title);
-                // A setting can leave its description out, such as one row of a per-editor list
-                var description = string.IsNullOrEmpty(setting.Description) ? "" : LOC.Get(setting.Description);
-
-                ImGui.PushID(setting.Title);
-
-                setting.PreDraw?.Invoke();
-
-                if (!setting.InlineName)
-                {
-                    ImGui.Text(displayName);
-                }
-
-                setting.Draw?.Invoke();
-
-                if (setting.InlineName)
-                {
-                    ImGui.SameLine();
-                    ImGui.Text(displayName);
-                }
-
-                if (!string.IsNullOrEmpty(description))
-                {
-                    ImGui.TextDisabled(description);
-                }
-
-                setting.PostDraw?.Invoke();
-
-                if (setting.Spacer)
-                    ImGui.Text("");
-
-                ImGui.PopID();
             }
+
+            var displayName = LOC.Get(setting.Title);
+            // A setting can leave its description out, such as one row of a per-editor list
+            var description = string.IsNullOrEmpty(setting.Description) ? "" : LOC.Get(setting.Description);
+
+            ImGui.PushID(setting.Title);
+
+            setting.PreDraw?.Invoke();
+
+            if (!setting.InlineName)
+            {
+                ImGui.Text(displayName);
+            }
+
+            setting.Draw?.Invoke();
+
+            if (setting.InlineName)
+            {
+                ImGui.SameLine();
+                ImGui.Text(displayName);
+            }
+
+            if (!string.IsNullOrEmpty(description))
+            {
+                ImGui.TextDisabled(description);
+            }
+
+            setting.PostDraw?.Invoke();
+
+            if (setting.Spacer)
+                ImGui.Dummy(new System.Numerics.Vector2(0, 4f * DPI.UIScale()));
+
+            ImGui.PopID();
         }
     }
 }

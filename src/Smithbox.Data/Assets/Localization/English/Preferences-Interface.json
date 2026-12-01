@@ -133,6 +133,10 @@
       "Text": "Select Font"
     },
     {
+      "Key": "PREF_Additional_Fonts",
+      "Text": "Additional Fonts"
+    },
+    {
       "Key": "PREF_Additional_Font_1",
       "Text": "Additional Font: 1"
     },

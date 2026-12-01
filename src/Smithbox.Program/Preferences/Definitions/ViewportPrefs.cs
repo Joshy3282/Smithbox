@@ -1,10 +1,11 @@
-﻿using Hexa.NET.ImGui;
+using Hexa.NET.ImGui;
 using StudioCore.Application;
 using StudioCore.Renderer;
 using StudioCore.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -439,29 +440,26 @@ public class ViewportPrefs
                     LOC.Get("PREF_Viewport_Header_General"),
                     LOC.Get("PREF_Viewport_Header_General_TT"));
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                ImGui.BeginTable("viewportColorGroup0", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV);
+
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Bg_Color")}##Viewport_Bg_Color", 
                     ref CFG.Current.Viewport.Viewport_Bg_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Selection_Outline_Color")}##Viewport_Selection_Outline_Color",
                     ref CFG.Current.Viewport.Viewport_Selection_Outline_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Selection_Tint_Color")}##Viewport_Selection_Tint_Color",
                     ref CFG.Current.Viewport.Viewport_Selection_Tint_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Untextured_Selection_Tint_Color")}##Viewport_Untextured_Selection_Tint_Color",
                     ref CFG.Current.Viewport.Viewport_Untextured_Selection_Tint_Color);
 
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Selection_Tint_Strength")}##Viewport_Selection_Tint_Strength",
                     ref CFG.Current.Viewport.Viewport_Selection_Tint_Strength, 0.0f, 1.0f);
 
@@ -473,6 +471,8 @@ public class ViewportPrefs
                     if (CFG.Current.Viewport.Viewport_Selection_Tint_Strength > 1.0f)
                         CFG.Current.Viewport.Viewport_Selection_Tint_Strength = 1.0f;
                 }
+
+                ImGui.EndTable();
             }
         };
     }
@@ -497,35 +497,33 @@ public class ViewportPrefs
                     LOC.Get("PREF_Viewport_Header_Gizmo"),
                     LOC.Get("PREF_Viewport_Header_Gizmo_TT"));
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                ImGui.BeginTable("viewportColorGroup1", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV);
+
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Gizmo_X_Base_Color")}##Viewport_Gizmo_X_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Gizmo_X_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Gizmo_X_Highlight_Color")}##Viewport_Gizmo_X_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Gizmo_X_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Gizmo_Y_Base_Color")}##Viewport_Gizmo_Y_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Gizmo_Y_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Gizmo_Y_Highlight_Color")}##Viewport_Gizmo_Y_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Gizmo_Y_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Gizmo_Z_Base_Color")}##Viewport_Gizmo_Z_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Gizmo_Z_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Gizmo_Z_Highlight_Color")}##Viewport_Gizmo_Z_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Gizmo_Z_Highlight_Color);
+
+                ImGui.EndTable();
             }
         };
     }
@@ -550,9 +548,10 @@ public class ViewportPrefs
                     LOC.Get("PREF_Viewport_Header_Parts"),
                     LOC.Get("PREF_Viewport_Header_Parts_TT"));
 
+                ImGui.BeginTable("viewportColorGroup2", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV);
+
                 var curColor = Utils.GetDecimalColor(CFG.Current.Viewport.Viewport_Collision_Color);
-                DPI.ApplyInputWidth();
-                if (ImGui.ColorEdit3(
+                if (DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Collision_Color")}##Viewport_Collision_Color",
                     ref curColor))
                 {
@@ -560,8 +559,7 @@ public class ViewportPrefs
                 }
 
                 curColor = Utils.GetDecimalColor(CFG.Current.Viewport.Viewport_High_Collision_Color);
-                DPI.ApplyInputWidth();
-                if (ImGui.ColorEdit3(
+                if (DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_High_Collision_Color")}##Viewport_High_Collision_Color",
                     ref curColor))
                 {
@@ -569,8 +567,7 @@ public class ViewportPrefs
                 }
 
                 curColor = Utils.GetDecimalColor(CFG.Current.Viewport.Viewport_FallProtection_Collision_Color);
-                DPI.ApplyInputWidth();
-                if (ImGui.ColorEdit3(
+                if (DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_FallProtection_Collision_Color")}##Viewport_FallProtection_Collision_Color",
                     ref curColor))
                 {
@@ -578,8 +575,7 @@ public class ViewportPrefs
                 }
 
                 curColor = Utils.GetDecimalColor(CFG.Current.Viewport.Viewport_Connect_Collision_Color);
-                DPI.ApplyInputWidth();
-                if (ImGui.ColorEdit3(
+                if (DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Connect_Collision_Color")}##Viewport_Connect_Collision_Color",
                     ref curColor))
                 {
@@ -587,8 +583,7 @@ public class ViewportPrefs
                 }
 
                 curColor = Utils.GetDecimalColor(CFG.Current.Viewport.Viewport_Navmesh_Color);
-                DPI.ApplyInputWidth();
-                if (ImGui.ColorEdit3(
+                if (DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Navmesh_Color")}##Viewport_Navmesh_Color",
                     ref curColor))
                 {
@@ -596,24 +591,26 @@ public class ViewportPrefs
                 }
 
                 curColor = Utils.GetDecimalColor(CFG.Current.Viewport.Viewport_Navmesh_Gate_Color);
-                DPI.ApplyInputWidth();
-                if (ImGui.ColorEdit3(
+                if (DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Navmesh_Gate_Color")}##Viewport_Navmesh_Gate_Color",
                     ref curColor))
                 {
                     CFG.Current.Viewport.Viewport_Navmesh_Gate_Color = Utils.GetRgbColor(curColor);
                 }
 
+                ImGui.EndTable();
+
                 GUI.SimpleHeader(
                     LOC.Get("PREF_Viewport_Header_Navmesh_Faces"),
                     LOC.Get("PREF_Viewport_Header_Navmesh_Faces_TT"));
+
+                ImGui.BeginTable("viewportColorGroup3", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV);
 
                 var faceColors = CFG.Current.Viewport.Viewport_Navmesh_Face_Colors();
                 for (int i = 0; i < faceColors.Length; i++)
                 {
                     curColor = Utils.GetDecimalColor(faceColors[i]);
-                    DPI.ApplyInputWidth();
-                    if (ImGui.ColorEdit3(
+                    if (DrawViewportColor(
                         $"{LOC.Get("PREF_Viewport_Navmesh_Face_Color")} {i + 1}##Viewport_Navmesh_Face_Color_{i + 1}",
                         ref curColor))
                     {
@@ -622,6 +619,7 @@ public class ViewportPrefs
                 }
 
                 // Collision opacity is set in the Rendering tool, beside the collision display options
+                ImGui.EndTable();
             }
         };
     }
@@ -646,219 +644,194 @@ public class ViewportPrefs
                     LOC.Get("PREF_Viewport_Header_Wireframes"),
                     LOC.Get("PREF_Viewport_Header_Wireframes_TT"));
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                ImGui.BeginTable("viewportColorGroup4", 3, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV);
+
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Box_Region_Base_Color")}##Viewport_Box_Region_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Box_Region_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Box_Region_Highlight_Color")}##Viewport_Box_Region_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Box_Region_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Cylinder_Region_Base_Color")}##Viewport_Cylinder_Region_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Cylinder_Region_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Cylinder_Region_Highlight_Color")}##Viewport_Cylinder_Region_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Cylinder_Region_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Sphere_Region_Base_Color")}##Viewport_Sphere_Region_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Sphere_Region_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Sphere_Region_Highlight_Color")}##Viewport_Sphere_Region_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Sphere_Region_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Point_Region_Base_Color")}##Viewport_Point_Region_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Point_Region_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Point_Region_Highlight_Color")}##Viewport_Point_Region_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Point_Region_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Light_Probe_Base_Color")}##GFX_Renderable_LightProbeSphere_BaseColor",
                     ref CFG.Current.Graphics.GFX_Renderable_LightProbeSphere_BaseColor);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Light_Probe_Highlight_Color")}##GFX_Renderable_LightProbeSphere_HighlightColor",
                     ref CFG.Current.Graphics.GFX_Renderable_LightProbeSphere_HighlightColor);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Region_Selection_Fill_Alpha")}##Viewport_Region_Selection_Fill_Alpha",
                     ref CFG.Current.Viewport.Viewport_Region_Selection_Fill_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Dummy_Polygon_Base_Color")}##Viewport_Dummy_Polygon_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Dummy_Polygon_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Dummy_Polygon_Highlight_Color")}##Viewport_Dummy_Polygon_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Dummy_Polygon_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Dummy_Polygon_Alpha")}##Viewport_Dummy_Polygon_Alpha",
                     ref CFG.Current.Viewport.Viewport_Dummy_Polygon_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Bone_Marker_Base_Color")}##Viewport_Bone_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Bone_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Bone_Marker_Highlight_Color")}##Viewport_Bone_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Bone_Marker_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Bone_Marker_Alpha")}##Viewport_Bone_Marker_Alpha",
                     ref CFG.Current.Viewport.Viewport_Bone_Marker_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Character_Marker_Base_Color")}##Viewport_Character_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Character_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Character_Marker_Highlight_Color")}##Viewport_Character_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Character_Marker_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Character_Marker_Alpha")}##Viewport_Character_Marker_Alpha",
                     ref CFG.Current.Viewport.Viewport_Character_Marker_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Object_Marker_Base_Color")}##Viewport_Object_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Object_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Object_Marker_Highlight_Color")}##Viewport_Object_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Object_Marker_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Object_Marker_Alpha")}##Viewport_Object_Marker_Alpha",
                     ref CFG.Current.Viewport.Viewport_Object_Marker_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Player_Marker_Base_Color")}##Viewport_Player_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Player_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Player_Marker_Highlight_Color")}##Viewport_Player_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Player_Marker_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Player_Marker_Alpha")}##Viewport_Player_Marker_Alpha",
                     ref CFG.Current.Viewport.Viewport_Player_Marker_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Other_Marker_Base_Color")}##Viewport_Other_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Other_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Other_Marker_Highlight_Color")}##Viewport_Other_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Other_Marker_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.DragFloat(
+                DrawViewportFloat(
                     $"{LOC.Get("PREF_Viewport_Other_Marker_Alpha")}##Viewport_Other_Marker_Alpha",
                     ref CFG.Current.Viewport.Viewport_Other_Marker_Alpha, 1.0f, 1.0f, 100.0f);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Point_Light_Highlight_Color")}##Viewport_Point_Light_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Point_Light_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Spot_Light_Highlight_Color")}##Viewport_Splot_Light_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Spot_Light_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Directional_Light_Highlight_Color")}##Viewport_Directional_Light_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Directional_Light_Highlight_Color);
 
                 // Light intensity scale is set in the Rendering tool, where it can follow the map's exposure
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Auto_Invade_Marker_Base_Color")}##Viewport_Auto_Invade_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Auto_Invade_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Auto_Invade_Marker_Highlight_Color")}##Viewport_Auto_Invade_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Auto_Invade_Marker_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_MultiPlayer_Wall_Base_Color")}##Viewport_MultiPlayer_Wall_Base_Color",
                     ref CFG.Current.Viewport.Viewport_MultiPlayer_Wall_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_MultiPlayer_Wall_Highlight_Color")}##Viewport_MultiPlayer_Wall_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_MultiPlayer_Wall_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Map_Limit_Wall_Base_Color")}##Viewport_Map_Limit_Wall_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Map_Limit_Wall_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Fog_Volume_Base_Color")}##Viewport_Fog_Volume_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Fog_Volume_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Fog_Volume_Highlight_Color")}##Viewport_Fog_Volume_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Fog_Volume_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Map_Limit_Wall_Highlight_Color")}##Viewport_Map_Limit_Wall_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Map_Limit_Wall_Highlight_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Level_Connector_Marker_Base_Color")}##Viewport_Level_Connector_Marker_Base_Color",
                     ref CFG.Current.Viewport.Viewport_Level_Connector_Marker_Base_Color);
 
-                DPI.ApplyInputWidth();
-                ImGui.ColorEdit3(
+                DrawViewportColor(
                     $"{LOC.Get("PREF_Viewport_Level_Connector_Marker_Highlight_Color")}##Viewport_Level_Connector_Marker_Highlight_Color",
                     ref CFG.Current.Viewport.Viewport_Level_Connector_Marker_Highlight_Color);
+
+                ImGui.EndTable();
             }
         };
+    }
+
+    private static bool DrawViewportColor(string label, ref Vector3 color)
+    {
+        ImGui.TableNextColumn();
+        return ImGui.ColorEdit3(label, ref color, ImGuiColorEditFlags.NoInputs);
+    }
+
+    private static void DrawViewportFloat(string label, ref float value, float speed, float min, float max = 0f)
+    {
+        ImGui.TableNextColumn();
+        DPI.ApplyInputWidth(120f);
+        ImGui.DragFloat(label, ref value, speed, min, max);
     }
 
     #endregion

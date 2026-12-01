@@ -22,6 +22,7 @@ public class PreferenceItem
 
     public string Title;
     public string Description;
+    public string SearchText;
 
     public bool Spacer = false;
     public bool InlineName = true;
