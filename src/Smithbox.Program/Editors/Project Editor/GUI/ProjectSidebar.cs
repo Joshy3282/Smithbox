@@ -38,7 +38,8 @@ public class ProjectSidebar
             LOC.Get("PROJECT_Sidebar_Import_Project_TT"),
             Editor.ConfigureMenu.CreateProjectFromJsonAction);
 
-        EditorFilters.DisplayFramedListFilter("projectSidebarFilter", ref Filter, ref ExactFilter);
+        EditorFilters.DisplayFramedListFilter("projectSidebarFilter", ref Filter, ref ExactFilter,
+            showSizeToggle: false);
 
         var projects = orchestrator.Projects.ToList();
 

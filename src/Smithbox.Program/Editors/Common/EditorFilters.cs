@@ -22,17 +22,19 @@ public static class EditorFilters
         return new Vector2(0, 40) * DPI.UIScale();
     }
 
-    public static void DisplayFramedListFilter(string id, ref string input, ref bool exactBool)
+    public static void DisplayFramedListFilter(string id, ref string input, ref bool exactBool,
+        bool showSizeToggle = true)
     {
         ImGui.BeginChild($"framedListFilter_{id}", GetHeaderSize(), ImGuiChildFlags.Borders);
 
-        DisplaySearchbar(id, ref input, ref exactBool);
+        DisplaySearchbar(id, ref input, ref exactBool, showSizeToggle: showSizeToggle);
         ImGui.EndChild();
     }
 
     /// <param name="exactTooltipKey">The Exact checkbox's tooltip, for a list where exact means something more
     /// specific than "no partial matches"</param>
-    public static void DisplaySearchbar(string id, ref string input, ref bool exactBool, string exactTooltipKey = null)
+    public static void DisplaySearchbar(string id, ref string input, ref bool exactBool,
+        string exactTooltipKey = null, bool showSizeToggle = true)
     {
         ImGui.Checkbox($"##{id}_listFilter_exactMatch", ref exactBool);
         GUI.Tooltip(
@@ -40,8 +42,11 @@ public static class EditorFilters
 
         ImGui.SameLine();
 
-        DisplaySearchbarSizeToggle();
-        ApplySearchbarWidth();
+        if (showSizeToggle)
+        {
+            DisplaySearchbarSizeToggle();
+            ApplySearchbarWidth();
+        }
 
         ImGui.InputTextWithHint($"##{id}_listFilter", "Search...", ref input, 255);
 
