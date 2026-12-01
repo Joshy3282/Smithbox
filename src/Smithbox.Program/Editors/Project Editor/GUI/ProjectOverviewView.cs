@@ -6,19 +6,12 @@ using System.Numerics;
 namespace StudioCore.Application;
 
 /// <summary>
-/// The selected project's header card, shown above every tab, and its Overview tab: settings, editors, Mod Engine 3
-/// and maintenance.
+/// The selected project's header card, shown above every tab, and its Overview tab: project setup, editor choices,
+/// launch actions and backup cleanup.
 /// </summary>
 public class ProjectOverviewView
 {
     public ProjectScreen Editor;
-
-    // Sections the user showed or hid with their header's eye toggle; set from the pending section when another
-    // editor deep-links here
-    private bool _openSettings = true;
-    private bool _openEditors = false;
-    private bool _openME3 = true;
-    private bool _openMaintenance = false;
 
     public ProjectOverviewView(ProjectScreen editor)
     {
@@ -181,123 +174,80 @@ public class ProjectOverviewView
         var pending = Editor.PendingSection;
         Editor.PendingSection = ProjectOverviewSection.None;
 
-        if (pending is ProjectOverviewSection.Settings)
-            _openSettings = true;
-
-        if (pending is ProjectOverviewSection.Editors)
-            _openEditors = true;
-
-        // Settings
-        GUI.ConditionalHeader(
-            LOC.Get("PROJECT_Overview_Settings"),
-            LOC.Get("PROJECT_Overview_Settings_TT"),
-            ref _openSettings);
+        // The overview is a setup page, so keep its important controls visible instead of hiding them in
+        // collapsible sections. Deep links still scroll to the requested setup area.
+        ImGui.SeparatorText(LOC.Get("PROJECT_Overview_Settings"));
 
         if (pending is ProjectOverviewSection.Settings)
             ImGui.SetScrollHereY(0f);
 
-        if (_openSettings)
-        {
-            GUI.Spacer();
-            form.DisplayNameField(LOC.Get("PROJECT_Configuration_Header_Project_Name"), false);
+        form.DisplayOverviewDetails();
+        form.DisplayGroupTagField(compact: true);
 
-            GUI.Spacer();
-            form.DisplayReadOnlyGameField();
-
-            GUI.Spacer();
-            form.DisplayProjectDirectoryField(LOC.Get("PROJECT_Configuration_Header_Project_Directory"), false);
-
-            GUI.Spacer();
-            form.DisplayDataDirectoryField(LOC.Get("PROJECT_Configuration_Header_Data_Directory"));
-
-            GUI.Spacer();
-            form.DisplayGroupTagField();
-        }
-
-        // Editors
         GUI.Spacer();
-        GUI.ConditionalHeader(
-            LOC.Get("PROJECT_Overview_Editors"),
-            LOC.Get("PROJECT_Overview_Editors_TT"),
-            ref _openEditors);
+        ImGui.SeparatorText(LOC.Get("PROJECT_Overview_Editors"));
 
         if (pending is ProjectOverviewSection.Editors)
             ImGui.SetScrollHereY(0f);
 
-        if (_openEditors)
-        {
-            GUI.WrappedText(LOC.Get("PROJECT_Overview_Editors_Hint"));
-            GUI.Spacer();
+        GUI.WrappedText(LOC.Get("PROJECT_Overview_Editors_Hint"));
 
-            form.DisplayEditorToggles();
-        }
+        form.DisplayEditorToggles(columns: 4, compactActions: true);
 
-        // Apply, outside the sections so it stays visible whichever one was edited
         GUI.Spacer();
         DisplayApply(project);
 
-        // Mod Engine 3
         if (ModEngineHandler.IsME3Project(project))
         {
             GUI.Spacer();
-            GUI.ConditionalHeader(
-                LOC.Get("PROJECT_Overview_ME3"),
-                LOC.Get("PROJECT_Overview_ME3_TT"),
-                ref _openME3);
+            ImGui.SeparatorText(LOC.Get("PROJECT_Overview_ME3"));
 
-            if (_openME3)
+            var hasProfile = ModEngineHandler.ME3ProfileExists(project);
+            var launchLabel = hasProfile
+                ? $"{Icons.Play} {LOC.Get("PROJECT_Configuration_Action_Launch_Mod")}##launchMod"
+                : $"{Icons.Plus} {LOC.Get("PROJECT_Configuration_Action_Create_Mod_Profile")}##createProfile";
+
+            if (ImGui.Button(launchLabel))
             {
-                GUI.ConditionalMultiButtonInput("me3Actions",
-                    "launchMod",
-                    LOC.Get("PROJECT_Configuration_Action_Launch_Mod"),
-                    LOC.Get("PROJECT_Configuration_Action_Launch_Mod_TT"),
-                    form.LaunchModAction, ModEngineHandler.ME3ProfileExists(project),
-
-                    "createProfile",
-                    LOC.Get("PROJECT_Configuration_Action_Create_Mod_Profile"),
-                    LOC.Get("PROJECT_Configuration_Action_Create_Mod_Profile_TT"),
-                    form.CreateProfileAction, !ModEngineHandler.ME3ProfileExists(project));
+                if (hasProfile)
+                    form.LaunchModAction();
+                else
+                    form.CreateProfileAction();
             }
+
+            GUI.Tooltip(LOC.Get(hasProfile
+                ? "PROJECT_Configuration_Action_Launch_Mod_TT"
+                : "PROJECT_Configuration_Action_Create_Mod_Profile_TT"));
         }
 
-        // Maintenance
         GUI.Spacer();
-        GUI.ConditionalHeader(
-            LOC.Get("PROJECT_Overview_Maintenance"),
-            LOC.Get("PROJECT_Overview_Maintenance_TT"),
-            ref _openMaintenance);
+        ImGui.SeparatorText(LOC.Get("PROJECT_Overview_Backups"));
+        GUI.WrappedText(LOC.Get("PROJECT_Overview_Backups_Hint"));
 
-        if (_openMaintenance)
-        {
-            GUI.WrappedText(LOC.Get("PROJECT_Overview_Maintenance_Hint"));
-            GUI.Spacer();
+        if (ImGui.Button($"{Icons.Trash} {LOC.Get("PROJECT_Configuration_Action_Delete_Backup_Files")}##clearProjectBackups"))
+            form.DeleteBackupFilesAction();
+        GUI.Tooltip(LOC.Get("PROJECT_Configuration_Action_Delete_Backup_Files_TT"));
 
-            GUI.MultiButtonInput("maintenanceActions",
-                "clearProjectBackups",
-                LOC.Get("PROJECT_Configuration_Action_Delete_Backup_Files"),
-                LOC.Get("PROJECT_Configuration_Action_Delete_Backup_Files_TT"),
-                form.DeleteBackupFilesAction,
+        ImGui.SameLine();
+        if (ImGui.Button($"{Icons.Trash} {LOC.Get("PROJECT_Configuration_Action_Delete_Comprehensive_Backups")}##clearComprehensiveBackups"))
+            form.DeleteComprehensiveBackupsAction();
+        GUI.Tooltip(LOC.Get("PROJECT_Configuration_Action_Delete_Comprehensive_Backups_TT"));
 
-                "clearComprehensiveBackups",
-                LOC.Get("PROJECT_Configuration_Action_Delete_Comprehensive_Backups"),
-                LOC.Get("PROJECT_Configuration_Action_Delete_Comprehensive_Backups_TT"),
-                form.DeleteComprehensiveBackupsAction);
+        GUI.Spacer();
+        ImGui.SeparatorText(LOC.Get("PROJECT_Overview_Remove_Project_Header"));
+        GUI.WrappedText(LOC.Get("PROJECT_Overview_Remove_Project_TT"));
 
-            // Remove Project, apart from the other actions and in the warning colour
-            GUI.Spacer();
+        // Removing a project is destructive to its Smithbox entry, so keep it explicit and visually distinct.
+        ImGui.PushStyleColor(ImGuiCol.Text, UI.Current.ImGui_Invalid_Text_Color);
 
-            ImGui.PushStyleColor(ImGuiCol.Text, UI.Current.ImGui_Invalid_Text_Color);
+        var remove = ImGui.Button(
+            $"{Icons.Trash} {LOC.Get("PROJECT_Overview_Remove_Project")}##removeProject");
+        GUI.Tooltip(LOC.Get("PROJECT_Overview_Remove_Project_TT"));
 
-            var remove = GUI.ExplainedButton(
-                $"{Icons.Trash} {LOC.Get("PROJECT_Overview_Remove_Project")}##removeProject",
-                LOC.Get("PROJECT_Overview_Remove_Project_TT"),
-                true);
+        ImGui.PopStyleColor(1);
 
-            ImGui.PopStyleColor(1);
-
-            if (remove)
-                form.DeleteProjectAction();
-        }
+        if (remove)
+            form.DeleteProjectAction();
     }
 
     /// <summary>
@@ -310,10 +260,7 @@ public class ProjectOverviewView
         var firstIssue = form.GetFirstIssue();
 
         if (!hasUnsavedChanges)
-        {
-            ImGui.TextDisabled(LOC.Get("PROJECT_Overview_No_Changes"));
             return;
-        }
 
         GUI.WrappedYellowText(LOC.Get(project.IsActive
             ? "PROJECT_Overview_Unsaved_Changes_Active"
@@ -323,21 +270,24 @@ public class ProjectOverviewView
             ? LOC.Get("PROJECT_Overview_Update_Blocked_TT", firstIssue)
             : LOC.Get("PROJECT_Configuration_Action_Update_Project_TT");
 
-        if (GUI.ExplainedButton(
-            $"{Icons.Check} {LOC.Get("PROJECT_Configuration_Action_Update_Project")}##updateProject",
-            updateTooltip,
-            firstIssue == null))
+        if (firstIssue != null)
+            ImGui.BeginDisabled();
+
+        if (ImGui.Button($"{Icons.Check} {LOC.Get("PROJECT_Configuration_Action_Update_Project")}##updateProject"))
         {
             form.UpdateProjectAction();
         }
 
-        if (GUI.ExplainedButton(
-            $"{Icons.Undo} {LOC.Get("PROJECT_Configuration_Action_Revert_Project")}##revertProject",
-            LOC.Get("PROJECT_Configuration_Action_Revert_Project_TT"),
-            true))
+        if (firstIssue != null)
+            ImGui.EndDisabled();
+        GUI.Tooltip(updateTooltip);
+
+        ImGui.SameLine();
+        if (ImGui.Button($"{Icons.Undo} {LOC.Get("PROJECT_Configuration_Action_Revert_Project")}##revertProject"))
         {
             form.RevertChangesAction();
         }
+        GUI.Tooltip(LOC.Get("PROJECT_Configuration_Action_Revert_Project_TT"));
     }
 
     #endregion

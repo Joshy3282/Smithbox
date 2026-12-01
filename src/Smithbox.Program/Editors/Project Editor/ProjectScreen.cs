@@ -20,7 +20,7 @@ public enum ProjectDetailTab
 }
 
 /// <summary>
-/// The sections of the Overview tab that can be opened from elsewhere.
+/// The areas of the Overview tab that can be scrolled to from elsewhere.
 /// </summary>
 public enum ProjectOverviewSection
 {
@@ -93,7 +93,7 @@ public class ProjectScreen
     }
 
     /// <summary>
-    /// Shows a project, on a tab and, for the Overview, with a section opened.
+    /// Shows a project on a tab and, for the Overview, scrolls to the requested area.
     /// </summary>
     public void ShowProject(ProjectEntry project, ProjectDetailTab tab = ProjectDetailTab.Overview,
         ProjectOverviewSection section = ProjectOverviewSection.None)
@@ -483,6 +483,9 @@ public class ProjectScreen
         // Overview
         if (BeginTab(ProjectDetailTab.Overview, LOC.Get("PROJECT_Tab_Overview")))
         {
+            var windowPadding = ImGui.GetStyle().WindowPadding;
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding,
+                new Vector2(8f * DPI.UIScale(), windowPadding.Y));
             ImGui.BeginChild("projectOverviewTab", Vector2.Zero, ImGuiChildFlags.None);
 
             if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
@@ -491,6 +494,7 @@ public class ProjectScreen
             OverviewView.DisplayOverview(project);
 
             ImGui.EndChild();
+            ImGui.PopStyleVar();
 
             ImGui.EndTabItem();
         }

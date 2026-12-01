@@ -298,7 +298,7 @@
     },
     {
       "Key": "PROJECT_Tab_Enums_No_Params_Body",
-      "Text": "Enums are param data, and the Param Editor is disabled for this project. Enable it in the Overview's Editors section, then click Update."
+      "Text": "Enums are param data, and the Param Editor is disabled for this project. Enable it in the Overview's Editors to Load section, then click Apply Changes."
     },
     {
       "Key": "PROJECT_Tab_Enums_Enable_Params",
@@ -306,67 +306,51 @@
     },
     {
       "Key": "PROJECT_Tab_Enums_Enable_Params_TT",
-      "Text": "Open the Overview's Editors section."
+      "Text": "Go to the editor choices in the Overview."
     },
     {
       "Key": "PROJECT_Overview_Settings",
-      "Text": "Settings"
-    },
-    {
-      "Key": "PROJECT_Overview_Settings_TT",
-      "Text": "Show or hide the project's name, game, folders and group tag."
+      "Text": "Project Details"
     },
     {
       "Key": "PROJECT_Overview_Editors",
-      "Text": "Editors"
-    },
-    {
-      "Key": "PROJECT_Overview_Editors_TT",
-      "Text": "Show or hide the editors this project loads."
-    },
-    {
-      "Key": "PROJECT_Overview_ME3_TT",
-      "Text": "Show or hide the Mod Engine 3 actions."
-    },
-    {
-      "Key": "PROJECT_Overview_Maintenance_TT",
-      "Text": "Show or hide the backup cleanup and Remove Project actions."
+      "Text": "Editors to Load"
     },
     {
       "Key": "PROJECT_Overview_Editors_Hint",
-      "Text": "The editors this project loads. Click Update to apply changes, which reloads the project if it is loaded."
+      "Text": "Choose which editors are available in this project. Apply Changes saves your choices and reloads the project if it is currently loaded."
     },
     {
       "Key": "PROJECT_Overview_ME3",
-      "Text": "Mod Engine 3"
+      "Text": "Launch with Mod Engine 3"
     },
     {
-      "Key": "PROJECT_Overview_Maintenance",
-      "Text": "Maintenance"
+      "Key": "PROJECT_Overview_Backups",
+      "Text": "Clean Up Backups"
     },
     {
-      "Key": "PROJECT_Overview_Maintenance_Hint",
-      "Text": "Clean up the backups Smithbox writes when saving, or remove the project from Smithbox."
+      "Key": "PROJECT_Overview_Backups_Hint",
+      "Text": "Smithbox creates backups when it saves files. Choose which backup files to delete."
     },
     {
-      "Key": "PROJECT_Overview_Remove_Project",
+      "Key": "PROJECT_Overview_Remove_Project_Header",
       "Text": "Remove Project"
     },
     {
-      "Key": "PROJECT_Overview_Remove_Project_TT",
-      "Text": "Remove this project from Smithbox. The files in the project folder aren't touched."
+      "Key": "PROJECT_Overview_Remove_Project",
+      "Text": "Remove from Smithbox"
     },
     {
-      "Key": "PROJECT_Overview_No_Changes",
-      "Text": "No unsaved changes to the settings."
+      "Key": "PROJECT_Overview_Remove_Project_TT",
+      "Text": "Remove this project from Smithbox's project list. Its project folder and files will stay on disk."
     },
     {
       "Key": "PROJECT_Overview_Unsaved_Changes",
-      "Text": "Unsaved changes. Click Update to apply them, or Revert to discard them."
+      "Text": "You have unsaved project settings. Apply Changes to save them, or Discard Changes to undo them."
     },
     {
       "Key": "PROJECT_Overview_Unsaved_Changes_Active",
-      "Text": "Unsaved changes. Click Update to apply them (this reloads the project), or Revert to discard them."
+      "Text": "You have unsaved project settings. Apply Changes to save them and reload this project, or Discard Changes to undo them."
     },
     {
       "Key": "PROJECT_Overview_Update_Blocked_TT",

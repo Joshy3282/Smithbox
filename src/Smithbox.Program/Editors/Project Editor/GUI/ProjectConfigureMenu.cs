@@ -480,8 +480,118 @@ public class ProjectConfigureMenu
 
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(LOC.Get(Descriptor.ProjectType.GetDisplayName()));
+        ImGui.SameLine();
+        ImGui.TextDisabled(Icons.Lock);
+        GUI.Tooltip(LOC.Get("PROJECT_Field_Type_Fixed"));
+    }
 
-        ImGui.TextDisabled(LOC.Get("PROJECT_Field_Type_Fixed"));
+    /// <summary>Compact two-column project details used by the Overview.</summary>
+    public void DisplayOverviewDetails()
+    {
+        if (!ImGui.BeginTable("projectOverviewDetails", 2,
+                ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV))
+            return;
+
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        DisplayNameField(LOC.Get("PROJECT_Configuration_Header_Project_Name"), false);
+        ImGui.TableNextColumn();
+        DisplayReadOnlyGameField();
+
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        DisplayOverviewProjectDirectoryField();
+        ImGui.TableNextColumn();
+        DisplayOverviewDataDirectoryField();
+
+        ImGui.EndTable();
+    }
+
+    private void DisplayOverviewProjectDirectoryField()
+    {
+        var issue = GetProjectPathIssue();
+        var warnings = GetProjectPathWarnings();
+        var tooltip = LOC.Get("PROJECT_Configuration_Header_Project_Directory_TT");
+
+        FieldHeader("projectOverviewDirHeader",
+            LOC.Get("PROJECT_Configuration_Header_Project_Directory"), tooltip, GetStatus(issue, warnings));
+
+        var buttonSize = DPI.IconButtonSize;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var inputWidth = MathF.Max(80f,
+            ImGui.GetContentRegionAvail().X - buttonSize.X * 2 - spacing * 2);
+
+        ImGui.SetNextItemWidth(inputWidth);
+        ImGui.InputTextWithHint("##OverviewProjectDirPath",
+            LOC.Get("PROJECT_Configuration_Project_Directory_Path_Hint"), ref Descriptor.ProjectPath, 255);
+        GUI.Tooltip(tooltip);
+
+        ImGui.SameLine();
+        OverviewPathButton(Icons.FolderOpen, "overviewSelectProjectDir",
+            LOC.Get("PROJECT_Configuration_Action_Select_Project_Directory_TT"), SelectProjectDirectory);
+
+        ImGui.SameLine();
+        OverviewPathButton(Icons.ExternalLink, "overviewOpenProjectDir",
+            LOC.Get("PROJECT_Configuration_Action_Open_Project_Directory_TT"), OpenProjectDirectory,
+            Directory.Exists(Descriptor.ProjectPath));
+
+        FieldMessages(issue, warnings);
+    }
+
+    private void DisplayOverviewDataDirectoryField()
+    {
+        var issue = GetDataPathIssue();
+        var warnings = GetDataPathWarnings();
+        var tooltip = GetDataDirectoryTooltip();
+        var steamDataPath = GetSteamDataPath(Descriptor.ProjectType);
+        var canUseSteamPath = !string.IsNullOrEmpty(steamDataPath) && steamDataPath != Descriptor.DataPath;
+        var buttonCount = canUseSteamPath ? 3 : 2;
+        var buttonSize = DPI.IconButtonSize;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var inputWidth = MathF.Max(80f,
+            ImGui.GetContentRegionAvail().X - buttonSize.X * buttonCount - spacing * buttonCount);
+
+        FieldHeader("projectOverviewDataDirHeader",
+            LOC.Get("PROJECT_Configuration_Header_Data_Directory"), tooltip, GetStatus(issue, warnings));
+
+        ImGui.SetNextItemWidth(inputWidth);
+        ImGui.InputTextWithHint("##OverviewDataDirPath",
+            LOC.Get("PROJECT_Configuration_Data_Directory_Path_Hint"), ref Descriptor.DataPath, 255);
+        GUI.Tooltip(tooltip);
+
+        ImGui.SameLine();
+        OverviewPathButton(Icons.FolderOpen, "overviewSelectDataDir",
+            LOC.Get("PROJECT_Configuration_Action_Select_Data_Directory_TT"), SelectDataDirectory);
+
+        ImGui.SameLine();
+        OverviewPathButton(Icons.ExternalLink, "overviewOpenDataDir",
+            LOC.Get("PROJECT_Configuration_Action_Open_Data_Directory_TT"), OpenDataDirectory,
+            Directory.Exists(Descriptor.DataPath));
+
+        if (canUseSteamPath)
+        {
+            ImGui.SameLine();
+            OverviewPathButton(Icons.Steam, "overviewUseSteamDataDir",
+                LOC.Get("PROJECT_Configuration_Action_Use_Steam_Data_Directory_TT", steamDataPath),
+                UseSteamDataPathAction);
+        }
+
+        FieldMessages(issue, warnings);
+    }
+
+    private static void OverviewPathButton(string icon, string id, string tooltip, Action action,
+        bool enabled = true)
+    {
+        if (!enabled)
+            ImGui.BeginDisabled();
+
+        if (ImGui.Button($"{icon}##{id}", DPI.IconButtonSize))
+            action();
+
+        if (!enabled)
+            ImGui.EndDisabled();
+
+        GUI.Tooltip(tooltip);
     }
 
     public void DisplayDataDirectoryField(string title)
@@ -620,36 +730,70 @@ public class ProjectConfigureMenu
         FieldMessages(issue, null);
     }
 
-    public void DisplayGroupTagField()
+    public void DisplayGroupTagField(bool compact = false)
     {
+        var tooltip = LOC.Get("PROJECT_Configuration_Data_Header_Group_Tag_TT");
+
+        if (compact)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(LOC.Get("PROJECT_Configuration_Data_Header_Group_Tag"));
+            GUI.Tooltip(tooltip);
+
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(MathF.Min(260f * DPI.UIScale(), ImGui.GetContentRegionAvail().X * 0.40f));
+            ImGui.InputTextWithHint("##FolderTagInput", LOC.Get("PROJECT_Configuration_Group_Tag_Hint"),
+                ref Descriptor.FolderTag, 255);
+            GUI.Tooltip(tooltip);
+
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled(tooltip);
+            return;
+        }
+
         GUI.SimpleHeader(
             LOC.Get("PROJECT_Configuration_Data_Header_Group_Tag"),
-            LOC.Get("PROJECT_Configuration_Data_Header_Group_Tag_TT"));
+            tooltip);
 
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##FolderTagInput", LOC.Get("PROJECT_Configuration_Group_Tag_Hint"), ref Descriptor.FolderTag, 255);
         GUI.Tooltip(LOC.Get("PROJECT_Configuration_Data_Header_Group_Tag_TT"));
     }
 
-    public void DisplayEditorToggles()
+    public void DisplayEditorToggles(int columns = 3, bool compactActions = false)
     {
-        GUI.MultiButtonInput("editorToggleActions",
-            "enableAllEditors",
-            LOC.Get("PROJECT_Configuration_Action_Enable_All_Editors"),
-            LOC.Get("PROJECT_Configuration_Action_Enable_All_Editors_TT"),
-            () => SetAllEditors(true),
+        if (compactActions)
+        {
+            if (ImGui.SmallButton($"{LOC.Get("PROJECT_Configuration_Action_Enable_All_Editors")}##enableAllEditors"))
+                SetAllEditors(true);
+            GUI.Tooltip(LOC.Get("PROJECT_Configuration_Action_Enable_All_Editors_TT"));
 
-            "disableAllEditors",
-            LOC.Get("PROJECT_Configuration_Action_Disable_All_Editors"),
-            LOC.Get("PROJECT_Configuration_Action_Disable_All_Editors_TT"),
-            () => SetAllEditors(false));
+            ImGui.SameLine();
+            if (ImGui.SmallButton($"{LOC.Get("PROJECT_Configuration_Action_Disable_All_Editors")}##disableAllEditors"))
+                SetAllEditors(false);
+            GUI.Tooltip(LOC.Get("PROJECT_Configuration_Action_Disable_All_Editors_TT"));
+        }
+        else
+        {
+            GUI.MultiButtonInput("editorToggleActions",
+                "enableAllEditors",
+                LOC.Get("PROJECT_Configuration_Action_Enable_All_Editors"),
+                LOC.Get("PROJECT_Configuration_Action_Enable_All_Editors_TT"),
+                () => SetAllEditors(true),
 
-        GUI.Spacer();
+                "disableAllEditors",
+                LOC.Get("PROJECT_Configuration_Action_Disable_All_Editors"),
+                LOC.Get("PROJECT_Configuration_Action_Disable_All_Editors_TT"),
+                () => SetAllEditors(false));
+
+            GUI.Spacer();
+        }
 
         var type = Descriptor.ProjectType;
 
-        // Three equal-width columns; each EditorToggle moves to the next cell, filling row by row.
-        if (!ImGui.BeginTable("##editorToggleTable", 3, ImGuiTableFlags.SizingStretchSame))
+        // Each editor toggle moves to the next cell, filling rows left to right.
+        if (!ImGui.BeginTable("##editorToggleTable", columns, ImGuiTableFlags.SizingStretchSame))
             return;
 
         EditorToggle("PROJECT_Configuration_Checkbox_Visual_Map_Editor",

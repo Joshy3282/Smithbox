@@ -22,11 +22,11 @@
     },
     {
       "Key": "PROJECT_Configuration_Action_Update_Project",
-      "Text": "Update Project"
+      "Text": "Apply Changes"
     },
     {
       "Key": "PROJECT_Configuration_Action_Update_Project_TT",
-      "Text": "Apply the new settings to the selected project."
+      "Text": "Save the new settings to the selected project. If it is loaded, Smithbox reloads it."
     },
     {
       "Key": "PROJECT_Configuration_Action_Delete_Backup_Files",
@@ -342,7 +342,7 @@
     },
     {
       "Key": "PROJECT_Configuration_Data_Header_Group_Tag_TT",
-      "Text": "A tag for this project, used to group it in a collapsible section of the selection lists."
+      "Text": "Groups related projects in the project list."
     },
     {
       "Key": "PROJECT_Configuration_Group_Tag_Hint",
@@ -394,11 +394,11 @@
     },
     {
       "Key": "PROJECT_Configuration_Action_Revert_Project",
-      "Text": "Revert"
+      "Text": "Discard Changes"
     },
     {
       "Key": "PROJECT_Configuration_Action_Revert_Project_TT",
-      "Text": "Discard the changes made here and restore the project's saved settings."
+      "Text": "Undo these edits and restore the project's saved settings."
     },
     {
       "Key": "PROJECT_Configuration_Warning_Project_In_Data_Dir",
