@@ -46,11 +46,11 @@
     },
     {
       "Key": "PREF_Interface_Editor_Rail_Order",
-      "Text": "Editor Rail Order"
+      "Text": "Editor Tab Order"
     },
     {
       "Key": "PREF_Interface_Editor_Rail_Order_TT",
-      "Text": "Ctrl+click and drag an editor rail button to move it. A custom order removes the category separators. Reset restores the default order."
+      "Text": "Tabs follow the saved custom order. Reset restores the default order."
     },
     {
       "Key": "PREF_Interface_Editor_Rail_Order_Reset",
@@ -58,11 +58,11 @@
     },
     {
       "Key": "PREF_Interface_Editor_Rail_Colors",
-      "Text": "Editor Button Colors"
+      "Text": "Editor Tab Colors"
     },
     {
       "Key": "PREF_Interface_Editor_Rail_Colors_TT",
-      "Text": "Colour each editor's icon (or name) in the editor rail. Reset returns an editor to the theme's text colour."
+      "Text": "Colour each editor tab's text. Reset returns an editor to the theme's text colour."
     },
     {
       "Key": "PREF_Interface_Editor_Rail_Colors_Reset",

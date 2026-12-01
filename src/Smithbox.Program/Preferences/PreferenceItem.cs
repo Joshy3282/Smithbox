@@ -77,7 +77,7 @@ public enum SectionCategory
     [Display(Name = "PREF_Category_UI_Editor_Presentation")]
     EditorPresentation = 300,
 
-    // Sections are listed by value (after General), so this puts the Editor Rail third
+    // Sections are listed by value (after General), so this puts the Editor Tabs third
     [Display(Name = "PREF_Category_UI_Editor_Rail")]
     EditorRail = 301,
 

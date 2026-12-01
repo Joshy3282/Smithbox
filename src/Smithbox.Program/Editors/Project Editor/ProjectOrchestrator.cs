@@ -104,8 +104,6 @@ public class ProjectOrchestrator : IDisposable
         var activeEditor = ResolveActiveEditor();
         var showSettings = ActiveEditorId == EditorRegistry.SettingsEditorId;
 
-        EditorRail.Display(this, activeEditor);
-
         if (showSettings)
             SettingsEditor.OnGUI();
         else if (activeEditor == null)

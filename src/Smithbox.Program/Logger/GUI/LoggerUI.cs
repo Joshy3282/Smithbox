@@ -124,6 +124,27 @@ namespace StudioCore.Logger.GUI
             }
             ImGui.PopID();
         }
+
+        /// <summary>Displays a compact trailing tab that toggles this log window.</summary>
+        public void DrawTopBarTab()
+        {
+            var cfg = _getSettings();
+            UseShowTimer = cfg.fadeTime >= 0;
+
+            if (!cfg.enabled)
+                return;
+
+            ImGui.PushID(ImguiName);
+            var arrow = IsDisplayed ? Icons.CaretDown : Icons.CaretRight;
+            if (ImGui.TabItemButton($"{arrow}##LoggerWindowToggle",
+                    ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoTooltip))
+            {
+                IsDisplayed = !IsDisplayed;
+            }
+
+            Application.GUI.Tooltip(LOC.Get("LOG_Toggle_Display", Name));
+            ImGui.PopID();
+        }
         
         public void DrawWindow()
         {

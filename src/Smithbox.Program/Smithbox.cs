@@ -946,9 +946,21 @@ public class Smithbox
                 }
             }
 
-            // draw log toggles
-            ActionLogger.DrawTopBar();
-            WarningLogger.DrawTopBar();
+            if (ProgramType is ProgramType.Editor)
+            {
+                if (ImGui.BeginTabBar("##editorNavigationTabs", ImGuiTabBarFlags.FittingPolicyScroll))
+                {
+                    EditorRail.DisplayTabs(Orchestrator);
+                    ActionLogger.DrawTopBarTab();
+                    WarningLogger.DrawTopBarTab();
+                    ImGui.EndTabBar();
+                }
+            }
+            else
+            {
+                ActionLogger.DrawTopBar();
+                WarningLogger.DrawTopBar();
+            }
 
             ImGui.EndMainMenuBar();
         }

@@ -21,7 +21,7 @@ using static StudioCore.Editors.MapEditor.DuplicateAction;
 namespace StudioCore.Application;
 
 /// <summary>
-///     The interface settings (<c>CFG.Current.Interface</c>): UI scale, fonts, the editor rail and the other settings shared by every editor's UI. Saved in
+///     The interface settings (<c>CFG.Current.Interface</c>): UI scale, fonts, editor tabs and the other settings shared by every editor's UI. Saved in
 ///     Configuration.json under the same Interface_ keys as before they moved here.
 /// </summary>
 public sealed class InterfaceSettings : ICfgSection
@@ -33,16 +33,10 @@ public sealed class InterfaceSettings : ICfgSection
     public bool Interface_Scale_by_DPI = true;
     public float Interface_Font_Size = 14.0f;
     public bool Interface_Allow_Window_Movement = true;
-    public bool Interface_Editor_Rail_Text_Labels = false;
-
-    // Size of the editor rail's icon buttons and their icons, as a multiple of the default
-    public float Interface_Editor_Rail_Icon_Scale = 1.0f;
-
-    // The editor rail's button order as editor ids, set by ctrl+dragging the buttons. Empty is the registry's
-    // order, grouped by category.
+    // Existing Configuration.json key retained for custom top-level tab order.
     public List<string> Interface_Editor_Rail_Order = new List<string>();
 
-    // Editor rail button colors (RGB, 0 to 1) by editor id. An editor missing here uses the theme's text color.
+    // Existing Configuration.json key retained for top-level tab text colors (RGB, 0 to 1).
     public Dictionary<string, Vector3> Interface_Editor_Rail_Colors = new Dictionary<string, Vector3>();
     public bool Interface_Tool_Window_Dropdown_Navigation = false;
 

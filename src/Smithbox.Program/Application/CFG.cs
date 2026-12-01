@@ -128,8 +128,6 @@ public class CFG
 
     #region Interface
 
-    public const float MinRailIconScale = 0.5f;
-    public const float MaxRailIconScale = 3.0f;
 
 
 

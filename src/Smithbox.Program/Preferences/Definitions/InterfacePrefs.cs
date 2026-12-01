@@ -208,57 +208,7 @@ public class InterfacePrefs
 
     #endregion
 
-    #region Editor Rail
-    public static PreferenceItem Interface_Editor_Rail_Text_Labels()
-    {
-        return new PreferenceItem
-        {
-            OrderID = 0,
-            Category = PreferenceCategory.Interface,
-            Spacer = true,
-
-            Section = SectionCategory.EditorRail,
-
-            Title = "PREF_Interface_Editor_Rail_Text_Labels",
-            Description = "PREF_Interface_Editor_Rail_Text_Labels_TT",
-
-            Draw = () => {
-                ImGui.Checkbox("##inputValue", ref CFG.Current.Interface.Interface_Editor_Rail_Text_Labels);
-            }
-        };
-    }
-
-    public static PreferenceItem Interface_Editor_Rail_Icon_Scale()
-    {
-        return new PreferenceItem
-        {
-            OrderID = 1,
-            Category = PreferenceCategory.Interface,
-            Spacer = true,
-            InlineName = false,
-
-            Section = SectionCategory.EditorRail,
-
-            Title = "PREF_Interface_Editor_Rail_Icon_Scale",
-            Description = "PREF_Interface_Editor_Rail_Icon_Scale_TT",
-
-            Draw = () => {
-                DPI.ApplyInputWidth();
-                // AlwaysClamp keeps a typed (ctrl+click) value inside the range
-                ImGui.SliderFloat("##inputValue", ref CFG.Current.Interface.Interface_Editor_Rail_Icon_Scale,
-                    CFG.MinRailIconScale, CFG.MaxRailIconScale, "%.2f", ImGuiSliderFlags.AlwaysClamp);
-
-                ImGui.SameLine();
-
-                if (ImGui.Button($"{LOC.Get("PREF_Interface_Editor_Rail_Icon_Scale_Reset")}##resetRailIconScale",
-                        DPI.SelectorButtonSize))
-                {
-                    CFG.Current.Interface.Interface_Editor_Rail_Icon_Scale = CFG.Default.Interface.Interface_Editor_Rail_Icon_Scale;
-                }
-            }
-        };
-    }
-
+    #region Editor Tabs
     public static PreferenceItem Interface_Editor_Rail_Order()
     {
         return new PreferenceItem
